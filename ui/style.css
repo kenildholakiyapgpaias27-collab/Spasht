@@ -107,3 +107,10 @@ footer { display: none !important; }
 .sp-install[hidden] { display: none; }
 .sp-install:focus-visible { outline: 3px solid var(--sp-saffron); outline-offset: 2px; }
 @media (display-mode: standalone) { .sp-install { display: none; } }
+
+/* live mode */
+.sp-live-help p { font-size: 14.5px; line-height: 1.55; color: var(--sp-ink-2); }
+.sp-live-status p { margin: 2px 0 !important; font-size: 14.5px; }
+.sp-live-status code { background: var(--sp-tint); color: var(--sp-ink); border-radius: 6px; padding: 1px 6px; }
+.sp-live-row { align-items: flex-end !important; }
+.sp-live-refresh { align-self: flex-end !important; margin-bottom: 10px !important; }

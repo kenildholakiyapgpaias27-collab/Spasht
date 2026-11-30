@@ -25,7 +25,8 @@ from pathlib import Path
 
 import gradio as gr
 
-from spasht import accents, asr, asr_wispr, config, tts, voice_clone, workspace
+from spasht import accents, asr, asr_wispr, config, live, tts, voice_clone, workspace
+from spasht.security import is_loopback
 from spasht.pipeline import PipelineError, convert_many, rehearse
 
 log = logging.getLogger("spasht.app")
@@ -185,6 +186,79 @@ def convert(audio, fast, slow):
         raise gr.Error(str(e))
 
 
+# ---------- live mode (Google Meet, Zoom, Teams) ----------
+# It uses the microphone of the computer running Spasht, so it is offered only when Spasht is local.
+LIVE_ALLOWED = is_loopback(os.getenv("SPASHT_HOST", "127.0.0.1"))
+LIVE_HELP = ("Talk normally and Spasht re-speaks each phrase in your chosen accent into a **virtual microphone**. "
+             "In Google Meet, open **Settings → Audio → Microphone** and pick that virtual microphone. "
+             "Phrase mode: your listeners hear each sentence about 1.5 seconds after you finish it "
+             "(about 4–6 seconds in your own voice). Use headphones.  \n"
+             "No virtual microphone yet? Install **BlackHole 2ch** (macOS, existential.audio/blackhole), "
+             "**VB-Cable** (Windows, vb-audio.com/Cable) or create a PipeWire null sink (Linux), then press Refresh.")
+_live = {"session": None}
+_live_lock = threading.Lock()
+
+
+def _outputs():
+    try:
+        d = live.devices()
+    except Exception as e:  # no audio system available
+        log.warning("Audio devices unavailable: %s", e)
+        return [], None
+    pick = d["virtual"][0] if d["virtual"] else None
+    labels = [(f"{n}  · virtual mic" if n in d["virtual"] else n, n) for n in d["outputs"]]
+    return labels, pick
+
+
+def live_refresh():
+    labels, pick = _outputs()
+    note = "" if pick else "⚠️ No virtual microphone found. Install one (see above), then press Refresh."
+    return gr.update(choices=labels, value=pick), note
+
+
+def live_start(output, accent, own_voice):
+    if not output:
+        raise gr.Error("Pick the virtual microphone to send your voice to.")
+    with _live_lock:
+        if _live["session"] and _live["session"].running:
+            raise gr.Error("Live mode is already running. Press Stop first.")
+        if _warm_thread.is_alive():
+            _warm_thread.join()
+        sample = str(config.PROFILE_PATH) if own_voice and config.PROFILE_PATH.exists() else None
+        _live["session"] = live.LiveSession(accent, output=output, own_voice=bool(own_voice), voice_sample=sample).start()
+    return live_render(), gr.update(active=True)
+
+
+def live_stop():
+    with _live_lock:
+        if _live["session"]:
+            _live["session"].stop()
+    return live_render(), gr.update(active=False)
+
+
+def live_render() -> str:
+    s = _live["session"]
+    if s is None:
+        return ""
+    st = s.status
+    head = {"starting": "Starting…", "listening": "🟢 Live: listening", "converting": "🟢 Live: converting a phrase…",
+            "stopped": "Stopped.", "error": "⚠️ Live mode stopped"}.get(st.state, st.state)
+    lines = [f"**{head}**" + (f" · {st.voice}" if st.voice and st.state not in ("stopped", "error") else "")]
+    if st.error:
+        lines.append(st.error)
+    for text, delay in reversed(st.history):
+        lines.append(f"`{delay:.1f}s` {text}")
+    if st.state in ("listening", "converting") and not st.history:
+        lines.append("Say something. Each phrase plays into the virtual microphone after a short pause.")
+    return "  \n".join(lines)
+
+
+def live_tick():
+    s = _live["session"]
+    still = bool(s and s.running)
+    return live_render(), gr.update(active=still)
+
+
 # Gradio copies recordings and results into its own cache; delete those on the same schedule as ours.
 _KEEP = max(60, int(config.KEEP_MINUTES * 60))
 
@@ -210,6 +284,28 @@ with gr.Blocks(title="Spasht", delete_cache=(60, _KEEP)) as demo:
         with gr.Row(elem_classes="sp-grid"):
             players = [gr.Audio(label=a.name, type="filepath", interactive=False, visible=False,
                                 elem_classes="sp-out", waveform_options=WAVE) for a in SLOTS]
+
+    if LIVE_ALLOWED:
+        with gr.Column(elem_classes="sp-card"):
+            gr.HTML('<div class="sp-step"><b>4</b><h2>Live in Google Meet</h2></div>')
+            gr.Markdown(LIVE_HELP, elem_classes="sp-live-help")
+            _labels, _pick = _outputs()
+            with gr.Row(equal_height=False, elem_classes="sp-live-row"):
+                live_out = gr.Dropdown(_labels, value=_pick, label="Send my voice to", scale=4,
+                                       info="The virtual microphone you pick in Google Meet")
+                live_ref = gr.Button("Refresh", size="sm", scale=0, min_width=96, elem_classes="sp-live-refresh")
+            live_note = gr.Markdown("" if _pick else "⚠️ No virtual microphone found. Install one (see above), then press Refresh.")
+            live_accent = gr.Radio(FAST, value="uk", label="Accent", info="Quick accents only: the others are too slow for live use")
+            live_own = gr.Checkbox(False, label="Speak in my own voice (about 4–6 s behind instead of 1.5 s)")
+            with gr.Row():
+                live_go = gr.Button("Start live", variant="primary")
+                live_end = gr.Button("Stop")
+            live_status = gr.Markdown("", elem_classes="sp-live-status")
+            live_timer = gr.Timer(1.0, active=False)
+        live_ref.click(live_refresh, None, [live_out, live_note], api_visibility="private")
+        live_go.click(live_start, [live_out, live_accent, live_own], [live_status, live_timer], api_visibility="private")
+        live_end.click(live_stop, None, [live_status, live_timer], api_visibility="private")
+        live_timer.tick(live_tick, None, [live_status, live_timer], api_visibility="private")
 
     # One conversion at a time: the models share one GPU. A few more may wait; the rest are told to try later.
     go.click(convert, [audio, fast, slow], [status, *players], concurrency_limit=1, api_visibility="private")

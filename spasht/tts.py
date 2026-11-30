@@ -47,12 +47,34 @@ def use_macos_voices() -> bool:
 BASE_WPM = 175  # the pace at which a Piper voice speaks naturally
 
 
+@lru_cache(maxsize=1)
+def _espeak_dir():
+    """espeak-ng (inside Piper) ignores data paths longer than about 160 characters and then fails with
+    "phontab: No such file". When the install path is that long, point it at a short link instead."""
+    import shutil
+    from pathlib import Path
+
+    from piper.phonemize_espeak import ESPEAK_DATA_DIR
+    if len(str(ESPEAK_DATA_DIR)) < 150:
+        return ESPEAK_DATA_DIR
+    short = Path.home() / ".spasht" / "espeak-ng-data"
+    if not (short / "phontab").exists():
+        short.parent.mkdir(parents=True, exist_ok=True)
+        if short.is_symlink() or short.exists():
+            short.unlink() if short.is_symlink() else shutil.rmtree(short)
+        try:
+            short.symlink_to(ESPEAK_DATA_DIR, target_is_directory=True)
+        except OSError:  # Windows without symlink rights: copy instead (about 18 MB)
+            shutil.copytree(ESPEAK_DATA_DIR, short)
+    return short
+
+
 @lru_cache(maxsize=4)
 def _piper_cached(model: str):
     from piper import PiperVoice
     name = model.rsplit("/", 1)[-1]
     folder = models.fetch_dir(models.PIPER, (model, model + ".json"))
-    return PiperVoice.load(folder / name, config_path=folder / f"{name}.json")
+    return PiperVoice.load(folder / name, config_path=folder / f"{name}.json", espeak_data_dir=_espeak_dir())
 
 
 def load_quick_engine(accent_ids: "list[str] | None" = None) -> None:

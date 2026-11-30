@@ -17,6 +17,8 @@ WHISPER_BEAM = int(os.getenv("SPASHT_WHISPER_BEAM", "5"))
 DEVICE = os.getenv("SPASHT_DEVICE", "auto").strip().lower()
 # Refinement steps in voice conversion (10 is the model default). Fewer is faster but may sound worse.
 VC_STEPS = int(os.getenv("SPASHT_VC_STEPS", "10"))
+# Live mode (Google Meet): 4 steps keep the voice match at ~77% vs ~79% and run about 3x faster on a Mac.
+LIVE_VC_STEPS = int(os.getenv("SPASHT_LIVE_VC_STEPS", "4"))
 # Quick accents: piper (same voices on Windows, macOS and Linux) | say (built-in voices, macOS only)
 QUICK_ENGINE = os.getenv("SPASHT_QUICK_ENGINE", "piper").strip().lower()
 # Temporary recordings and results are deleted after this many minutes.

@@ -12,6 +12,7 @@ librosa==0.11.0
 soundfile==0.14.0
 numpy==1.26.4
 requests==2.34.2
+sounddevice==0.5.1    # live mode: microphone in, virtual microphone out
 # The audio watermarker needs pkg_resources, which newer setuptools no longer includes.
 setuptools<81
 

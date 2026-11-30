@@ -69,6 +69,24 @@ of speech models.
 | `SPASHT_QUICK_ENGINE` | `piper` (default), or `say` for the built-in voices on macOS |
 | `SPASHT_KEEP_MINUTES` | delete recordings and results after this long (default 30) |
 
+## Live in Google Meet (phrase mode)
+
+Spasht can re-speak you live into a **virtual microphone** that Google Meet, Zoom or Teams uses as its mic.
+It waits for each short pause, converts that phrase, and plays it, so listeners hear you a little behind:
+
+| Mode | Delay after each phrase (Apple M-series Mac) |
+|---|---|
+| Quick accent, stock voice | about 1.5 s |
+| Quick accent, your own voice | about 4–6 s (uses 4 voice-conversion steps; `SPASHT_LIVE_VC_STEPS`) |
+
+1. Install a virtual microphone: **BlackHole 2ch** (macOS), **VB-Cable** (Windows), or a PipeWire/PulseAudio null sink (Linux).
+2. In Spasht, open **4 · Live in Google Meet**, pick the virtual microphone, an accent, and press **Start live**
+   (or from a terminal: `python -m spasht.live --list-devices`, then `python -m spasht.live --output "BlackHole 2ch" --accent uk`).
+3. In Google Meet: **Settings → Audio → Microphone → BlackHole 2ch**. Wear headphones.
+
+Live mode uses the microphone of the computer running Spasht, so it only appears when Spasht runs locally.
+Real-speaker accents are too slow for live use.
+
 ## Install it as an app (PWA)
 
 Open Spasht in Chrome or Edge and choose **Install app** on the page or in the address bar. In Safari on a Mac,
