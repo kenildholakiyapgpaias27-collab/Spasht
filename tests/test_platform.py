@@ -45,6 +45,16 @@ def test_pytorch_build_matches_the_computer():
     assert run.torch_args("Darwin", "arm64", False) is None
 
 
+def test_setup_updates_pip_before_anything_else(tmp_path, monkeypatch):
+    """Python 3.10's own pip can't install from PyTorch's site."""
+    calls = []
+    monkeypatch.setattr(run.venv.EnvBuilder, "create", lambda self, folder: Path(folder).mkdir())
+    monkeypatch.setattr(run, "has_nvidia", lambda: False)
+    monkeypatch.setattr(run.subprocess, "run", lambda cmd, **kw: calls.append(cmd) or subprocess.CompletedProcess(cmd, 0))
+    run.setup(tmp_path / "venv", False)
+    assert calls[0][-2:] == ["--upgrade", "pip>=24.1"] and "-r" in calls[-1]
+
+
 def test_run_py_parses_on_old_python():
     """run.py must get far enough on any Python 3 to say which version is needed."""
     import ast

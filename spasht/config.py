@@ -28,6 +28,8 @@ VC_STEPS = int(os.getenv("SPASHT_VC_STEPS", "0"))
 # Voice match was 0.887, 0.885 and 0.876. Compare settings yourself with eval/conversion_eval.py.
 # The voice fingerprint always uses up to 10 s, whatever this is.
 VC_EXAMPLE_SECONDS = float(os.getenv("SPASHT_VC_EXAMPLE_SECONDS", "3"))
+# Live mode (Google Meet): 4 steps keep the voice match at ~77% vs ~79% and run about 3x faster on a Mac.
+LIVE_VC_STEPS = int(os.getenv("SPASHT_LIVE_VC_STEPS", "4"))
 # Quick accents: piper (same voices on Windows, macOS and Linux) | say (built-in voices, macOS only)
 QUICK_ENGINE = os.getenv("SPASHT_QUICK_ENGINE", "piper").strip().lower()
 # Temporary recordings and results are deleted after this many minutes.

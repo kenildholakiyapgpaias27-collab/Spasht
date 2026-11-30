@@ -1,6 +1,15 @@
-# Spasht
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.png">
+    <img src="docs/logo-light.png" alt="Spasht" width="320">
+  </picture>
+</p>
 
-**Record your voice once. Hear yourself in any accent you pick, still sounding like you.**
+<h3 align="center">Your English. Your Voice. A Global Accent.</h3>
+
+<p align="center">Record your voice once. Hear yourself in any accent you pick, still sounding like you.</p>
+
+<p align="center"><img src="docs/screenshot.png" alt="The Spasht app: record your voice, pick accents, convert" width="900"></p>
 
 Spasht (स्पष्ट, "clear") is a student project built for the Scaler × Wispr competition. It helps Indian professionals who
 speak with clients abroad: you speak naturally in your own accent, and Spasht gives back the same words in British,
@@ -60,6 +69,24 @@ of speech models.
 | `SPASHT_QUICK_ENGINE` | `piper` (default), or `say` for the built-in voices on macOS |
 | `SPASHT_KEEP_MINUTES` | delete recordings and results after this long (default 30) |
 
+## Live in Google Meet (phrase mode)
+
+Spasht can re-speak you live into a **virtual microphone** that Google Meet, Zoom or Teams uses as its mic.
+It waits for each short pause, converts that phrase, and plays it, so listeners hear you a little behind:
+
+| Mode | Delay after each phrase (Apple M-series Mac) |
+|---|---|
+| Quick accent, stock voice | about 1.5 s |
+| Quick accent, your own voice | about 4–6 s (uses 4 voice-conversion steps; `SPASHT_LIVE_VC_STEPS`) |
+
+1. Install a virtual microphone: **BlackHole 2ch** (macOS), **VB-Cable** (Windows), or a PipeWire/PulseAudio null sink (Linux).
+2. In Spasht, open **4 · Live in Google Meet**, pick the virtual microphone, an accent, and press **Start live**
+   (or from a terminal: `python -m spasht.live --list-devices`, then `python -m spasht.live --output "BlackHole 2ch" --accent uk`).
+3. In Google Meet: **Settings → Audio → Microphone → BlackHole 2ch**. Wear headphones.
+
+Live mode uses the microphone of the computer running Spasht, so it only appears when Spasht runs locally.
+Real-speaker accents are too slow for live use.
+
 ## Install it as an app (PWA)
 
 Open Spasht in Chrome or Edge and choose **Install app** on the page or in the address bar. In Safari on a Mac,
@@ -113,7 +140,8 @@ the status line says why. `WISPR_DAILY_MINUTES` (default 60) caps paid usage.
 ## Benchmarks
 
 Whisper on 80 real Indian-English clips (EDACC, 3 speakers), word error rate:
-`base.en` 9.5% · `small.en` 8.2% (default) · `large-v3-turbo` 6.1%.
+`base.en` 9.5% · `small.en` 8.2% · `large-v3-turbo` 6.1%. Spasht uses `large-v3-turbo` when Whisper runs on an
+NVIDIA GPU (automatic on Windows) and `small.en` otherwise; set `SPASHT_WHISPER_MODEL` to choose.
 
 Run these with the environment's Python: `~/.spasht/venv/bin/python`, or
 `%USERPROFILE%\.spasht\venv\Scripts\python.exe` on Windows.

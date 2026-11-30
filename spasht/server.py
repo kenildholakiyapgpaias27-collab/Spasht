@@ -19,8 +19,8 @@ MANIFEST = {
     "start_url": "/",
     "scope": "/",
     "display": "standalone",
-    "background_color": "#f3f5f6",
-    "theme_color": "#e4a11b",
+    "background_color": "#F6F8F7",
+    "theme_color": "#0E7C86",
     "lang": "en",
     "categories": ["productivity", "utilities"],
     "icons": [
@@ -134,7 +134,7 @@ def build(demo, settings: Settings, **look):
     app = gr.mount_gradio_app(
         app, demo, path="/", server_name=settings.host, server_port=settings.port, footer_links=[],
         auth=auth, max_file_size=f"{config.MAX_UPLOAD_MB}mb", show_error=False, ssr_mode=False, mcp_server=False,
-        enable_monitoring=False, pwa=True, favicon_path=str(PWA_DIR / "icons" / "icon-192.png"),
+        enable_monitoring=False, pwa=True, favicon_path=str(PWA_DIR.parent / "favicon.svg"),
         app_kwargs={"docs_url": None, "redoc_url": None, "openapi_url": None}, **look)
 
     policy = Policy(allowed_hosts=settings.allowed_hosts, https=settings.https, behind_proxy=settings.behind_proxy,

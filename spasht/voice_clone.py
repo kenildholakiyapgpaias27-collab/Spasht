@@ -119,8 +119,9 @@ def _shorten_example(voice: dict, seconds: float) -> dict:
             "prompt_feat": voice["prompt_feat"][:, :2 * keep]}
 
 
-def clone(source_wav: str, voice: "dict | str") -> str:
-    """Re-voice `source_wav` (stock accent render) as `voice`: a prepared voice, or a path to a clip."""
+def clone(source_wav: str, voice: "dict | str", steps: "int | None" = None) -> str:
+    """Re-voice `source_wav` (stock accent render) as `voice`: a prepared voice, or a path to a clip.
+    `steps` overrides config.VC_STEPS (live mode uses fewer steps: much faster, slightly less like you)."""
     import librosa
     import torch
     if isinstance(voice, str):
@@ -130,7 +131,7 @@ def clone(source_wav: str, voice: "dict | str") -> str:
     with infer_lock, torch.inference_mode():
         tokens, _ = vc.s3gen.tokenizer(torch.from_numpy(audio).float().to(vc.device)[None, ])
         wav, _ = vc.s3gen.inference(speech_tokens=tokens, ref_dict=dict(voice),
-                                     n_cfm_timesteps=config.VC_STEPS or None)  # None: the decoder's default
+                                     n_cfm_timesteps=steps or config.VC_STEPS or None)  # None: decoder's default
         wav = wav.squeeze(0).detach().cpu().numpy()
         release_gpu_cache()
     # Same inaudible "AI-generated" watermark that Chatterbox's own generate() adds.

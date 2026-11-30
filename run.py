@@ -92,7 +92,10 @@ def setup(folder: Path, reinstall: bool) -> Path:
             sys.exit(f"Could not create the Python environment: {e}{hint}")
     stamp.unlink(missing_ok=True)  # an interrupted install must not look finished
     pip = [str(python), "-m", "pip", "install", "--disable-pip-version-check"]
-    steps = ([pip + extra] if extra else []) + [pip + ["-r", str(REQUIREMENTS)]]
+    # Python 3.10 comes with pip 23.0, which can't install from PyTorch's site: it treats
+    # typing-extensions and typing_extensions as different packages.
+    steps = [pip + ["--upgrade", "pip>=24.1"]]
+    steps += ([pip + extra] if extra else []) + [pip + ["-r", str(REQUIREMENTS)]]
     for step in steps:
         if subprocess.run(step).returncode != 0:
             sys.exit("\nSetup did not finish. Check the message above, then run this command again.")

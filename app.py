@@ -25,7 +25,8 @@ from pathlib import Path
 
 import gradio as gr
 
-from spasht import accents, asr, asr_wispr, config, tts, voice_clone, workspace
+from spasht import accents, asr, asr_wispr, config, live, tts, voice_clone, workspace
+from spasht.security import is_loopback
 from spasht.pipeline import PipelineError, convert_many, rehearse
 
 log = logging.getLogger("spasht.app")
@@ -38,24 +39,35 @@ SLOW = [(a.label, a.id) for a in ALL if a.engine == "reference" and a.id != acce
 DEFAULT = ["uk", "us", "au"]
 SLOTS = [a for a in ALL if a.id != accents.CUSTOM]  # one result player per accent, shown when picked
 
+# Palette: peacock and saffron. Deep teal text, peacock actions, saffron highlights.
 THEME = gr.themes.Base(
-    primary_hue=gr.themes.colors.amber,
+    primary_hue=gr.themes.colors.teal,
     neutral_hue=gr.themes.colors.slate,
     radius_size=gr.themes.sizes.radius_md,
     font=["Instrument Sans", "system-ui", "-apple-system", "sans-serif"],
 ).set(
-    body_background_fill="#f3f5f6", body_background_fill_dark="#0e1418",
-    block_background_fill="#ffffff", block_background_fill_dark="#151d23",
-    block_border_color="#dde3e7", block_border_color_dark="#26323b",
-    button_primary_background_fill="#e4a11b", button_primary_background_fill_dark="#f0b23a",
-    button_primary_background_fill_hover="#d39314", button_primary_background_fill_hover_dark="#f5c159",
-    button_primary_text_color="#1b1405", button_primary_text_color_dark="#1b1405",
-    checkbox_label_background_fill_selected="#fbf0d6", checkbox_label_background_fill_selected_dark="#3a2d10",
-    checkbox_label_border_color_selected="#e4a11b", checkbox_label_border_color_selected_dark="#f0b23a",
+    body_background_fill="#F6F8F7", body_background_fill_dark="#0B1A1E",
+    body_text_color="#0B3C49", body_text_color_dark="#E6F0F0",
+    body_text_color_subdued="#4E6B72", body_text_color_subdued_dark="#9DB6BA",
+    block_background_fill="#FFFFFF", block_background_fill_dark="#10262B",
+    block_border_color="#D7E3E3", block_border_color_dark="#1E3A40",
+    block_label_text_color="#4E6B72", block_label_text_color_dark="#9DB6BA",
+    block_title_text_color="#0B3C49", block_title_text_color_dark="#E6F0F0",
+    button_primary_background_fill="#0E7C86", button_primary_background_fill_dark="#2BB3BE",
+    button_primary_background_fill_hover="#0B6670", button_primary_background_fill_hover_dark="#4CC6CF",
+    button_primary_text_color="#FFFFFF", button_primary_text_color_dark="#06262C",
+    checkbox_label_background_fill="#EEF3F3", checkbox_label_background_fill_dark="#16323A",
+    checkbox_label_background_fill_hover="#E3EEEE", checkbox_label_background_fill_hover_dark="#1B3B44",
+    checkbox_label_background_fill_selected="#DDEFEF", checkbox_label_background_fill_selected_dark="#123A40",
+    checkbox_label_border_color_selected="#0E7C86", checkbox_label_border_color_selected_dark="#2BB3BE",
+    checkbox_background_color_selected="#0E7C86", checkbox_background_color_selected_dark="#2BB3BE",
+    checkbox_border_color_selected="#0E7C86", checkbox_border_color_selected_dark="#2BB3BE",
+    slider_color="#F29F05", slider_color_dark="#F5B13D",
     block_title_text_weight="600",
 )
+WAVE = gr.WaveformOptions(waveform_color="#9CC9CC", waveform_progress_color="#F29F05")
 # Everything is served from this computer: no web fonts or other outside requests.
-HEAD = ('<meta name="theme-color" content="#e4a11b">'
+HEAD = ('<meta name="theme-color" content="#0E7C86">'
         '<meta name="mobile-web-app-capable" content="yes">'
         '<meta name="apple-mobile-web-app-title" content="Spasht">'
         '<link rel="apple-touch-icon" href="/icons/icon-192.png">'
@@ -83,15 +95,56 @@ def _sweep_forever(stop: threading.Event):
         workspace.sweep()
 
 
-def engine_chip() -> str:
-    if USING_WISPR and asr_wispr.configured():
-        return '<span class="sp-chip on">Voice-to-text: Wispr Flow</span>'
-    if USING_WISPR:
-        return '<span class="sp-chip warn">Wispr Flow selected but WISPR_API_KEY is missing · using Whisper</span>'
-    return '<span class="sp-chip">Voice-to-text: Whisper (on this computer)</span>'
-
-
 _warm_thread = threading.Thread(target=_warm, daemon=True)
+
+
+# Logo "global voice": three sound bars (your voice in saffron) inside a globe ring. Inline SVG so its colours
+# follow the theme variables in ui/style.css (deep teal on light, light lettering on dark).
+_LOGO_SVG = """<svg class="sp-logo-svg" viewBox="0 0 268 76" role="img" aria-label="Spasht">
+ <circle cx="38" cy="38" r="33" fill="none" class="lg-ring" stroke-width="3.5"/>
+ <g stroke-linecap="round" stroke-width="8">
+  <line x1="24" y1="29" x2="24" y2="47" class="lg-ink"/>
+  <line x1="38" y1="16" x2="38" y2="60" class="lg-gold"/>
+  <line x1="52" y1="29" x2="52" y2="47" class="lg-ink"/>
+ </g>
+ <text x="86" y="52" class="lg-word">Spasht</text>
+</svg>"""
+
+
+def _bars(n: int, seed: float) -> str:
+    import math
+    out = []
+    for i in range(n):
+        edge = min(i, n - 1 - i)
+        h = 4 + edge * 3 if edge < 3 else 8 + abs(math.sin((i + seed) * 1.7)) * 20
+        out.append(f'<i style="height:{h:.0f}px;animation-delay:{-(i % 7) * 0.13:.2f}s"></i>')
+    return "".join(out)
+
+
+# Hero: the hook on the left, the accent flow (Indian accent -> mic -> international accent) on the right.
+HERO = f"""<div class="sp-hero">
+ <div class="sp-hero-text">
+  <h1 class="sp-logo">{_LOGO_SVG}</h1>
+  <h2 class="sp-hook"><span>Your English.</span><span>Your Voice.</span><span class="gold">A Global Accent.</span></h2>
+  <p class="sp-lede">Transform your Indian English accent into a natural-sounding international accent in real time.</p>
+  <p class="sp-lede">Speak confidently in global conversations while keeping your original voice and personality.</p>
+  <button id="sp-install" class="sp-install" type="button" hidden>Install app</button>
+ </div>
+ <div class="sp-stage" aria-hidden="true">
+  <div class="sp-globe"></div>
+  <svg class="sp-orbit" viewBox="0 0 100 80" preserveAspectRatio="none">
+   <ellipse cx="50" cy="42" rx="49" ry="17" fill="none" stroke="currentColor" stroke-opacity="0.3" stroke-width="0.3" transform="rotate(-14 50 42)"/>
+   <ellipse cx="52" cy="44" rx="44" ry="26" fill="none" stroke="currentColor" stroke-opacity="0.2" stroke-width="0.3" transform="rotate(18 52 44)"/>
+  </svg>
+  <div class="sp-flow">
+   <div class="sp-pill"><div class="lbl"><span class="sp-flag"></span>Indian Accent</div><div class="sp-bars">{_bars(18, 1)}</div></div>
+   <span class="sp-arrow">···→</span>
+   <div class="sp-mic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/><path d="M8.5 21h7"/></svg></div>
+   <span class="sp-arrow">···→</span>
+   <div class="sp-pill"><div class="lbl"><svg class="sp-globe-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 2.6 15.4 0 18M12 3c-2.6 2.6-2.6 15.4 0 18"/></svg>International Accent</div><div class="sp-bars out">{_bars(18, 4)}</div></div>
+  </div>
+ </div>
+</div>"""
 
 
 def convert(audio, fast, slow):
@@ -133,18 +186,88 @@ def convert(audio, fast, slow):
         raise gr.Error(str(e))
 
 
+# ---------- live mode (Google Meet, Zoom, Teams) ----------
+# It uses the microphone of the computer running Spasht, so it is offered only when Spasht is local.
+LIVE_ALLOWED = is_loopback(os.getenv("SPASHT_HOST", "127.0.0.1"))
+LIVE_HELP = ("Talk normally and Spasht re-speaks each phrase in your chosen accent into a **virtual microphone**. "
+             "In Google Meet, open **Settings → Audio → Microphone** and pick that virtual microphone. "
+             "Phrase mode: your listeners hear each sentence about 1.5 seconds after you finish it "
+             "(about 4–6 seconds in your own voice). Use headphones.  \n"
+             "No virtual microphone yet? Install **BlackHole 2ch** (macOS, existential.audio/blackhole), "
+             "**VB-Cable** (Windows, vb-audio.com/Cable) or create a PipeWire null sink (Linux), then press Refresh.")
+_live = {"session": None}
+_live_lock = threading.Lock()
+
+
+def _outputs():
+    try:
+        d = live.devices()
+    except Exception as e:  # no audio system available
+        log.warning("Audio devices unavailable: %s", e)
+        return [], None
+    pick = d["virtual"][0] if d["virtual"] else None
+    labels = [(f"{n}  · virtual mic" if n in d["virtual"] else n, n) for n in d["outputs"]]
+    return labels, pick
+
+
+def live_refresh():
+    labels, pick = _outputs()
+    note = "" if pick else "⚠️ No virtual microphone found. Install one (see above), then press Refresh."
+    return gr.update(choices=labels, value=pick), note
+
+
+def live_start(output, accent, own_voice):
+    if not output:
+        raise gr.Error("Pick the virtual microphone to send your voice to.")
+    with _live_lock:
+        if _live["session"] and _live["session"].running:
+            raise gr.Error("Live mode is already running. Press Stop first.")
+        if _warm_thread.is_alive():
+            _warm_thread.join()
+        sample = str(config.PROFILE_PATH) if own_voice and config.PROFILE_PATH.exists() else None
+        _live["session"] = live.LiveSession(accent, output=output, own_voice=bool(own_voice), voice_sample=sample).start()
+    return live_render(), gr.update(active=True)
+
+
+def live_stop():
+    with _live_lock:
+        if _live["session"]:
+            _live["session"].stop()
+    return live_render(), gr.update(active=False)
+
+
+def live_render() -> str:
+    s = _live["session"]
+    if s is None:
+        return ""
+    st = s.status
+    head = {"starting": "Starting…", "listening": "🟢 Live: listening", "converting": "🟢 Live: converting a phrase…",
+            "stopped": "Stopped.", "error": "⚠️ Live mode stopped"}.get(st.state, st.state)
+    lines = [f"**{head}**" + (f" · {st.voice}" if st.voice and st.state not in ("stopped", "error") else "")]
+    if st.error:
+        lines.append(st.error)
+    for text, delay in reversed(st.history):
+        lines.append(f"`{delay:.1f}s` {text}")
+    if st.state in ("listening", "converting") and not st.history:
+        lines.append("Say something. Each phrase plays into the virtual microphone after a short pause.")
+    return "  \n".join(lines)
+
+
+def live_tick():
+    s = _live["session"]
+    still = bool(s and s.running)
+    return live_render(), gr.update(active=still)
+
+
 # Gradio copies recordings and results into its own cache; delete those on the same schedule as ours.
 _KEEP = max(60, int(config.KEEP_MINUTES * 60))
 
 with gr.Blocks(title="Spasht", delete_cache=(60, _KEEP)) as demo:
-    gr.HTML("""<div class="sp-head"><div class="sp-word">Spasht</div>
-<div class="sp-tag">Record your voice once. Hear yourself in any accent you pick, still sounding like you.</div>
-<div class="sp-chips">""" + engine_chip() +
-            '<button id="sp-install" class="sp-install" type="button" hidden>Install app</button></div></div>')
+    gr.HTML(HERO)
 
     with gr.Column(elem_classes="sp-card"):
         gr.HTML('<div class="sp-step"><b>1</b><h2>Record your voice</h2></div>')
-        audio = gr.Audio(sources=["microphone", "upload"], type="filepath", show_label=False)
+        audio = gr.Audio(sources=["microphone", "upload"], type="filepath", show_label=False, waveform_options=WAVE)
 
     with gr.Column(elem_classes="sp-card"):
         gr.HTML('<div class="sp-step"><b>2</b><h2>Pick the accents you want</h2></div>')
@@ -160,7 +283,29 @@ with gr.Blocks(title="Spasht", delete_cache=(60, _KEEP)) as demo:
         gr.HTML('<div class="sp-step"><b>3</b><h2>Your voice in each accent</h2></div>')
         with gr.Row(elem_classes="sp-grid"):
             players = [gr.Audio(label=a.name, type="filepath", interactive=False, visible=False,
-                                elem_classes="sp-out") for a in SLOTS]
+                                elem_classes="sp-out", waveform_options=WAVE) for a in SLOTS]
+
+    if LIVE_ALLOWED:
+        with gr.Column(elem_classes="sp-card"):
+            gr.HTML('<div class="sp-step"><b>4</b><h2>Live in Google Meet</h2></div>')
+            gr.Markdown(LIVE_HELP, elem_classes="sp-live-help")
+            _labels, _pick = _outputs()
+            with gr.Row(equal_height=False, elem_classes="sp-live-row"):
+                live_out = gr.Dropdown(_labels, value=_pick, label="Send my voice to", scale=4,
+                                       info="The virtual microphone you pick in Google Meet")
+                live_ref = gr.Button("Refresh", size="sm", scale=0, min_width=96, elem_classes="sp-live-refresh")
+            live_note = gr.Markdown("" if _pick else "⚠️ No virtual microphone found. Install one (see above), then press Refresh.")
+            live_accent = gr.Radio(FAST, value="uk", label="Accent", info="Quick accents only: the others are too slow for live use")
+            live_own = gr.Checkbox(False, label="Speak in my own voice (about 4–6 s behind instead of 1.5 s)")
+            with gr.Row():
+                live_go = gr.Button("Start live", variant="primary")
+                live_end = gr.Button("Stop")
+            live_status = gr.Markdown("", elem_classes="sp-live-status")
+            live_timer = gr.Timer(1.0, active=False)
+        live_ref.click(live_refresh, None, [live_out, live_note], api_visibility="private")
+        live_go.click(live_start, [live_out, live_accent, live_own], [live_status, live_timer], api_visibility="private")
+        live_end.click(live_stop, None, [live_status, live_timer], api_visibility="private")
+        live_timer.tick(live_tick, None, [live_status, live_timer], api_visibility="private")
 
     # One conversion at a time: the models share one GPU. A few more may wait; the rest are told to try later.
     go.click(convert, [audio, fast, slow], [status, *players], concurrency_limit=1, api_visibility="private")
