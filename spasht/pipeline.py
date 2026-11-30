@@ -59,10 +59,18 @@ class PipelineError(ValueError):
     pass
 
 
-def warm_up() -> None:
-    asr.load()
-    voice_clone._vc()
-    voice_clone._ve()
+def rehearse() -> None:
+    """Run one short conversion and throw it away. The first use of each step is slow (code is compiled and
+    the GPU is set up), so doing this at startup means the user's first conversion isn't."""
+    made: list[str] = []
+    try:
+        made.append(tts.synthesize("Hello, this is a short test to get everything ready.", "uk"))
+        clean = audio.prepare(made[0])
+        made += [clean.path, clean.voice_path]
+        asr.transcribe(clean.path, engine="whisper")
+        made.append(voice_clone.clone(made[0], voice_clone.prepare_voice(clean.voice_path)))
+    finally:
+        workspace.remove(*made)
 
 
 def convert(audio_path: str, opts: Options = Options()) -> Result:
@@ -121,7 +129,8 @@ def convert_many(audio_path: str, accent_ids: list[str], clone_voice: bool = Tru
     If an accent fails, its item is (accent_id, accent_name, None, reason) and the others still run.
 
     The simple app's path: no glossary, no verification pass, so results arrive as fast as possible.
-    The speaker is analysed once, while the words are being transcribed.
+    The speaker is analysed once, while the words are being transcribed. Quick accents are spoken on the CPU
+    while the GPU converts the one before, so neither waits for the other.
     """
     if not audio_path:
         raise PipelineError("Record your voice first.")
@@ -137,16 +146,24 @@ def convert_many(audio_path: str, accent_ids: list[str], clone_voice: bool = Tru
         raise PipelineError(str(e)) from e
 
     pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="spasht-voice")
+    speakers = ThreadPoolExecutor(max_workers=1, thread_name_prefix="spasht-tts")
+    early: dict = {}  # accent id -> stock speech being made ahead of time
     try:
         voice = pool.submit(voice_clone.prepare_voice, clean.voice_path) if clone_voice else None
         text, engine, note = asr.transcribe_ex(clean.path)
         if not text:
             raise PipelineError("No speech detected. Try recording again, a little closer to the microphone.")
         yield None, engine, None, note  # first item: which speech-to-text engine heard the recording
+        for accent in chosen:  # real-speaker accents also need the GPU, so making them early would only get in the way
+            if accent.engine == "system":
+                early[accent.id] = speakers.submit(tts.synthesize, text, accent=accent.id, gender=clean.stock_voice)
         for accent in chosen:
             stock = None
             try:
-                stock = tts.synthesize(text, accent=accent.id, gender=clean.stock_voice)
+                if accent.id in early:
+                    stock = early.pop(accent.id).result()
+                else:
+                    stock = tts.synthesize(text, accent=accent.id, gender=clean.stock_voice)
                 out = voice_clone.clone(stock, voice.result()) if voice else stock
             except (RuntimeError, ValueError, OSError) as e:
                 log.exception("Accent %s failed", accent.id)
@@ -159,4 +176,8 @@ def convert_many(audio_path: str, accent_ids: list[str], clone_voice: bool = Tru
             yield accent.id, accent.name, out, text
     finally:
         pool.shutdown(wait=True, cancel_futures=True)
+        speakers.shutdown(wait=True, cancel_futures=True)
+        for f in early.values():  # the user left before these were used
+            if not f.cancelled() and f.exception() is None:
+                workspace.remove(f.result())
         workspace.remove(clean.path, clean.voice_path)

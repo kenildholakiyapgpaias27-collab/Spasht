@@ -131,6 +131,8 @@ def _tts_cached(name: str):
         from chatterbox.tts import ChatterboxTTS as Engine
         folder = models.fetch_dir(models.CHATTERBOX, STANDARD_FILES)
     try:
+        if name == "turbo" and config.VC_DECODER == "fast":
+            return _share_decoder(Engine, folder)
         return Engine.from_local(folder, device)
     except RuntimeError as e:  # most often: not enough GPU memory beside the voice model
         if device == "cpu":
@@ -140,6 +142,25 @@ def _tts_cached(name: str):
         if device == "cuda":
             torch.cuda.empty_cache()
         return Engine.from_local(folder, "cpu")
+
+
+def _share_decoder(engine, folder):
+    """Load Turbo without its decoder: it's the same one voice conversion uses, and a second copy costs 1 GB.
+
+    On an NVIDIA GPU the speech generator also runs in half precision, which saves another 1 GB. Without this,
+    a 4 GB GPU overflows into much slower system memory. The decoder, which makes the sound, stays in full
+    precision.
+    """
+    vc = voice_clone._vc()
+    model = engine.from_local(folder, "cpu")
+    model.s3gen = vc.s3gen
+    if vc.device == "cuda":
+        model.t3.half()
+    model.t3.to(vc.device)
+    model.ve.to(vc.device)
+    model.conds = None  # the built-in example voice; every accent sets its own
+    model.device = vc.device
+    return model
 
 
 def _tts(name: str | None = None):
@@ -185,9 +206,12 @@ _prepared: "OrderedDict[tuple, object]" = OrderedDict()  # (engine, clip) -> ana
 
 def _use_clip(name: str, model, clip: str) -> None:
     """Point the engine at an accent clip, analysing each clip only once."""
+    import torch
     key = (name, id(model), clip)
     if key not in _prepared:
-        model.prepare_conditionals(clip, exaggeration=0.0 if name == "turbo" else 0.5)
+        with torch.no_grad():  # see voice_clone.prepare_voice: otherwise each clip keeps about 290 MB on the GPU
+            model.prepare_conditionals(clip, exaggeration=0.0 if name == "turbo" else 0.5)
+        model.conds.t3.to(dtype=next(model.t3.parameters()).dtype)  # match the generator's precision
         if clip not in {a.clip for a in accents.all_accents()}:
             return  # a user's own upload: don't keep it
         _prepared[key] = model.conds
@@ -211,4 +235,5 @@ def _reference(text: str, clip: str, engine: str | None = None) -> str:
                 # cfg_weight > 0 keeps the reference speaker's accent (Chatterbox inherits accent from the prompt).
                 wav = model.generate(s, exaggeration=0.5, cfg_weight=0.5, temperature=0.7)
             pieces += [wav.cpu(), gap]
+            voice_clone.release_gpu_cache()  # generation leaves many odd-sized blocks behind
     return workspace.write_wav(torch.cat(pieces[:-1], dim=1).numpy(), model.sr)

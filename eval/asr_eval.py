@@ -73,7 +73,7 @@ def load_set(name: str) -> list[tuple[str, str, str, list[str]]]:
         make_clips()
         return [(str(CLIPS / f"case{i:02d}.wav"), t, g, terms) for i, (t, g, terms) in enumerate(CASES)]
     folder = REAL / name
-    with open(folder / "manifest.csv", newline="") as f:
+    with open(folder / "manifest.csv", newline="", encoding="utf-8") as f:
         return [(str(folder / r["file"]), r["text"], r.get("glossary", ""),
                  [t.strip() for t in (r.get("terms") or "").split(";") if t.strip()])
                 for r in csv.DictReader(f) if (folder / r["file"]).exists()]

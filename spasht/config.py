@@ -4,16 +4,30 @@ import platform
 from pathlib import Path
 
 # Whisper speech-to-text. Pick from eval results: `python -m eval.asr_eval <models...>`
-WHISPER_MODEL = os.getenv("SPASHT_WHISPER_MODEL", "small.en")
+# "auto" is large-v3-turbo on an NVIDIA GPU (on 80 Indian-English clips: 6.0% of words wrong, against 8.1% for
+# small.en, at nearly the same speed there), and small.en everywhere else, where the larger model would be slow.
+WHISPER_MODEL = os.getenv("SPASHT_WHISPER_MODEL", "auto").strip()
 _APPLE = platform.system() == "Darwin" and platform.machine() == "arm64"
-WHISPER_DEVICE = os.getenv("SPASHT_WHISPER_DEVICE", "mps" if _APPLE else "cpu")   # mps ≈ 1.7x faster than cpu on Apple Silicon
-WHISPER_COMPUTE = os.getenv("SPASHT_WHISPER_COMPUTE", "float16" if _APPLE else "int8")
+# auto | cuda | mps | cpu. mps is about 1.7x faster than cpu on Apple silicon. "auto" uses an NVIDIA GPU on Windows,
+# where it was measured at about 5x faster than cpu. On Linux, set "cuda" yourself: if the NVIDIA libraries aren't
+# found there, Whisper's engine can stop the whole program instead of raising an error we could handle.
+WHISPER_DEVICE = os.getenv("SPASHT_WHISPER_DEVICE", "mps" if _APPLE else "auto").strip().lower()
+WHISPER_COMPUTE = os.getenv("SPASHT_WHISPER_COMPUTE", "float16" if _APPLE else "auto").strip().lower()
 WHISPER_BEAM = int(os.getenv("SPASHT_WHISPER_BEAM", "5"))
 
 # Where the voice models run: auto | cuda (NVIDIA) | mps (Apple) | cpu
 DEVICE = os.getenv("SPASHT_DEVICE", "auto").strip().lower()
-# Refinement steps in voice conversion (10 is the model default). Fewer is faster but may sound worse.
-VC_STEPS = int(os.getenv("SPASHT_VC_STEPS", "10"))
+# Voice-conversion decoder: fast (trained to need only 2 single steps) | standard (10 steps, each done twice)
+VC_DECODER = os.getenv("SPASHT_VC_DECODER", "fast").strip().lower()
+# Refinement steps; 0 means the decoder's own default (standard 10, fast 2).
+VC_STEPS = int(os.getenv("SPASHT_VC_STEPS", "0"))
+# Seconds of the recording the decoder continues from (up to 10). More matches the voice slightly better but
+# takes longer. On 120 British and American clips (2 speakers), the accent classifier agreed with:
+#   standard, 10 steps, 10 s: 100 | standard, 10 steps, 3 s: 104 | fast, 2 steps, 3 s: 107 | before conversion: 109
+# Those ranges overlap, so this shows the fast settings don't clearly hurt the accent, not that they improve it.
+# Voice match was 0.887, 0.885 and 0.876. Compare settings yourself with eval/conversion_eval.py.
+# The voice fingerprint always uses up to 10 s, whatever this is.
+VC_EXAMPLE_SECONDS = float(os.getenv("SPASHT_VC_EXAMPLE_SECONDS", "3"))
 # Quick accents: piper (same voices on Windows, macOS and Linux) | say (built-in voices, macOS only)
 QUICK_ENGINE = os.getenv("SPASHT_QUICK_ENGINE", "piper").strip().lower()
 # Temporary recordings and results are deleted after this many minutes.

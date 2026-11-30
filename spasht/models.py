@@ -13,8 +13,11 @@ REVISIONS = {
     TURBO: "749d1c1a46eb10492095d68fbcf55691ccf137cd",
     PIPER: "03b8afc6a42ab34599a268d00c874e0024f4345c",
 }
-# Whisper models can be swapped by name, so only the default one is pinned.
-WHISPER_REVISIONS = {"small.en": "d1d751a5f8271d482d14ca55d9e2deeebbae577f"}
+# Other Whisper models can be chosen by name; only the ones Spasht picks itself are pinned.
+WHISPER_REVISIONS = {
+    "small.en": "d1d751a5f8271d482d14ca55d9e2deeebbae577f",
+    "large-v3-turbo": "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf",
+}
 
 _lock = threading.Lock()  # two requests must not download the same file at once
 log = logging.getLogger("spasht.models")

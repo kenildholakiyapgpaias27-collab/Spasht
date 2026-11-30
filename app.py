@@ -26,7 +26,7 @@ from pathlib import Path
 import gradio as gr
 
 from spasht import accents, asr, asr_wispr, config, tts, voice_clone, workspace
-from spasht.pipeline import PipelineError, convert_many
+from spasht.pipeline import PipelineError, convert_many, rehearse
 
 log = logging.getLogger("spasht.app")
 
@@ -68,7 +68,7 @@ USING_WISPR = config.ASR_ENGINE == "wispr"
 
 def _warm():
     steps = [asr.load,  # local Whisper is always loaded: it is the fallback
-             lambda: tts.load_quick_engine(DEFAULT), voice_clone._vc]
+             lambda: tts.load_quick_engine(DEFAULT), voice_clone._vc, rehearse]
     if USING_WISPR:
         steps.insert(0, asr_wispr.warm_up)  # Wispr recommends warming before dictation
     for step in steps:
