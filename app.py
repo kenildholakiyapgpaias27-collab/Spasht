@@ -89,6 +89,42 @@ def engine_chip() -> str:
 _warm_thread = threading.Thread(target=_warm, daemon=True)
 
 
+def _bars(n: int, seed: float) -> str:
+    import math
+    out = []
+    for i in range(n):
+        edge = min(i, n - 1 - i)
+        h = 4 + edge * 3 if edge < 3 else 8 + abs(math.sin((i + seed) * 1.7)) * 20
+        out.append(f'<i style="height:{h:.0f}px;animation-delay:{-(i % 7) * 0.13:.2f}s"></i>')
+    return "".join(out)
+
+
+# Hero: the hook on the left, the accent flow (Indian accent -> mic -> international accent) on the right.
+HERO = f"""<div class="sp-hero">
+ <div class="sp-hero-text">
+  <div class="sp-word">Spasht</div>
+  <h1 class="sp-hook"><span>Your English.</span><span>Your Voice.</span><span class="gold">A Global Accent.</span></h1>
+  <p class="sp-lede">Transform your Indian English accent into a natural-sounding international accent in real time.</p>
+  <p class="sp-lede">Speak confidently in global conversations while keeping your original voice and personality.</p>
+  <div class="sp-chips">{{chip}}</div>
+ </div>
+ <div class="sp-stage" aria-hidden="true">
+  <div class="sp-globe"></div>
+  <svg class="sp-orbit" viewBox="0 0 100 80" preserveAspectRatio="none">
+   <ellipse cx="50" cy="42" rx="49" ry="17" fill="none" stroke="currentColor" stroke-opacity="0.3" stroke-width="0.3" transform="rotate(-14 50 42)"/>
+   <ellipse cx="52" cy="44" rx="44" ry="26" fill="none" stroke="currentColor" stroke-opacity="0.2" stroke-width="0.3" transform="rotate(18 52 44)"/>
+  </svg>
+  <div class="sp-flow">
+   <div class="sp-pill"><div class="lbl"><span class="sp-flag"></span>Indian Accent</div><div class="sp-bars">{_bars(18, 1)}</div></div>
+   <span class="sp-arrow">···→</span>
+   <div class="sp-mic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/><path d="M8.5 21h7"/></svg></div>
+   <span class="sp-arrow">···→</span>
+   <div class="sp-pill"><div class="lbl"><svg class="sp-globe-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 2.6 15.4 0 18M12 3c-2.6 2.6-2.6 15.4 0 18"/></svg>International Accent</div><div class="sp-bars out">{_bars(18, 4)}</div></div>
+  </div>
+ </div>
+</div>"""
+
+
 def convert(audio, fast, slow):
     picked = list(fast or []) + list(slow or [])
     if not audio:
@@ -123,9 +159,7 @@ def convert(audio, fast, slow):
 
 
 with gr.Blocks(title="Spasht") as demo:
-    gr.HTML("""<div class="sp-head"><div class="sp-word">Spasht</div>
-<div class="sp-tag">Record your voice once. Hear yourself in any accent you pick, still sounding like you.</div>
-<div class="sp-chips">""" + engine_chip() + "</div></div>")
+    gr.HTML(HERO.replace("{chip}", engine_chip()))
 
     with gr.Column(elem_classes="sp-card"):
         gr.HTML('<div class="sp-step"><b>1</b><h2>Record your voice</h2></div>')
