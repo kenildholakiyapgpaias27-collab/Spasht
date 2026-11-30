@@ -6,8 +6,11 @@ from pathlib import Path
 # Whisper speech-to-text. Pick from eval results: `python -m eval.asr_eval <models...>`
 WHISPER_MODEL = os.getenv("SPASHT_WHISPER_MODEL", "small.en")
 _APPLE = platform.system() == "Darwin" and platform.machine() == "arm64"
-WHISPER_DEVICE = os.getenv("SPASHT_WHISPER_DEVICE", "mps" if _APPLE else "cpu")   # mps ≈ 1.7x faster than cpu on Apple Silicon
-WHISPER_COMPUTE = os.getenv("SPASHT_WHISPER_COMPUTE", "float16" if _APPLE else "int8")
+# auto | cuda | mps | cpu. mps is about 1.7x faster than cpu on Apple silicon. "auto" uses an NVIDIA GPU on Windows,
+# where it was measured at about 5x faster than cpu. On Linux, set "cuda" yourself: if the NVIDIA libraries aren't
+# found there, Whisper's engine can stop the whole program instead of raising an error we could handle.
+WHISPER_DEVICE = os.getenv("SPASHT_WHISPER_DEVICE", "mps" if _APPLE else "auto").strip().lower()
+WHISPER_COMPUTE = os.getenv("SPASHT_WHISPER_COMPUTE", "float16" if _APPLE else "auto").strip().lower()
 WHISPER_BEAM = int(os.getenv("SPASHT_WHISPER_BEAM", "5"))
 
 # Where the voice models run: auto | cuda (NVIDIA) | mps (Apple) | cpu

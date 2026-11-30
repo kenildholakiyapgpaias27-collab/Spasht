@@ -69,7 +69,7 @@ def main(n: int = 80) -> None:
                 picked.append((spk, *usable[spk].pop(0)))
 
     OUT.mkdir(parents=True, exist_ok=True)
-    with open(OUT / "manifest.csv", "w", newline="") as f:
+    with open(OUT / "manifest.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["file", "text", "glossary", "terms", "speaker", "source"])
         for i, (spk, text, src, gender) in enumerate(picked):

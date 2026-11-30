@@ -5,6 +5,7 @@
              If Wispr fails (no key, network, limit, server error), local Whisper is used instead.
 """
 import logging
+import sys
 import threading
 from functools import lru_cache
 
@@ -14,7 +15,30 @@ _lock = threading.Lock()
 log = logging.getLogger("spasht.asr")
 
 
-@lru_cache(maxsize=4)
+MIN_GPU_BYTES = 3.5e9  # Whisper shares the GPU with the voice model; smaller GPUs would run out of memory
+
+
+def _device_and_precision() -> tuple[str, str]:
+    """Where Whisper should run on this computer, and how precisely."""
+    device, compute = config.WHISPER_DEVICE, config.WHISPER_COMPUTE
+    if device == "auto":
+        import torch
+        use_gpu = (sys.platform == "win32" and config.DEVICE in ("auto", "cuda") and torch.cuda.is_available()
+                   and torch.cuda.get_device_properties(0).total_memory >= MIN_GPU_BYTES)
+        device = "cuda" if use_gpu else "cpu"
+    if compute == "auto":
+        compute = {"cuda": "int8_float16", "mps": "float16"}.get(device, "int8")
+    return device, compute
+
+
+def _check(model) -> None:
+    """Transcribe a moment of silence. A missing GPU library only shows up on first use, not while loading."""
+    import numpy as np
+    segments, _info = model.transcribe(np.zeros(16000, dtype=np.float32), language="en", beam_size=1)
+    list(segments)
+
+
+@lru_cache(maxsize=2)
 def _load(name: str):
     # PyTorch must load before Whisper's engine (CTranslate2). On Windows both include a file named
     # cudnn64_9.dll; if CTranslate2's copy loads first, the app crashes when PyTorch uses an NVIDIA GPU.
@@ -25,12 +49,15 @@ def _load(name: str):
         path = download_model(name, local_files_only=True, revision=revision)
     except Exception:  # first use of this model: download it
         path = download_model(name, revision=revision)
+    device, compute = _device_and_precision()
     try:
-        return WhisperModel(path, device=config.WHISPER_DEVICE, compute_type=config.WHISPER_COMPUTE)
-    except (RuntimeError, ValueError) as e:  # this build has no support for that device or precision
-        if config.WHISPER_DEVICE == "cpu" and config.WHISPER_COMPUTE == "int8":
+        model = WhisperModel(path, device=device, compute_type=compute)
+        _check(model)
+        return model
+    except (RuntimeError, ValueError) as e:  # not supported here, or not enough GPU memory
+        if (device, compute) == ("cpu", "int8"):
             raise
-        log.warning("Whisper can't use %s/%s (%s). Using the CPU.", config.WHISPER_DEVICE, config.WHISPER_COMPUTE, e)
+        log.warning("Whisper can't use %s/%s (%s). Using the CPU.", device, compute, e)
         return WhisperModel(path, device="cpu", compute_type="int8")
 
 
