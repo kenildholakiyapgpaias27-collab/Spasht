@@ -1,6 +1,6 @@
 """Command-line conversion.
 
-    .venv/bin/python -m spasht.cli input.wav -o out.wav --accent UK --glossary "Acme, ARR"
+    python -m spasht.cli input.wav -o out.wav --accent UK --glossary "Acme, ARR"
 """
 import argparse
 import shutil

@@ -19,39 +19,78 @@ American, Australian or 30 other accents, in **your own voice**.
 
 ```
 your recording ─► voice-to-text ─► speak it in the chosen accent ─► make it sound like you ─► one clip per accent
-                  Whisper (local)    macOS voices / Chatterbox        Chatterbox voice
-                  or Wispr Flow API  copying a real speaker           conversion
+                  Whisper (local)    Piper / Chatterbox           Chatterbox voice
+                  or Wispr Flow API  copying a real speaker       conversion
 ```
 
-1. **Voice to text**: OpenAI Whisper running on your Mac (`spasht/asr.py`), or the **Wispr Flow** API
+1. **Voice to text**: OpenAI Whisper running on your computer (`spasht/asr.py`), or the **Wispr Flow** API
    (`spasht/asr_wispr.py`) with automatic fallback to Whisper.
-2. **Accent**: 6 instant studio accents from macOS voices, plus 27 accents copied from real speakers with
-   Chatterbox text-to-speech (`spasht/tts.py`, `spasht/accents.py`).
+2. **Accent**: 6 quick accents from Piper voices, which work the same on every OS, plus 27 accents copied from
+   real speakers with Chatterbox text-to-speech (`spasht/tts.py`, `spasht/accents.py`).
 3. **Your voice**: Chatterbox voice conversion swaps the stock voice for yours (`spasht/voice_clone.py`).
 
-Everything runs on your Mac unless you switch voice-to-text to Wispr Flow.
+Everything runs on your computer unless you switch voice-to-text to Wispr Flow.
 
 ## Accents
 
 | Type | Accents | Speed |
 |---|---|---|
-| Quick (macOS voices) | American, British, Irish, Australian, South African, Indian | about as long as your recording |
-| Real-speaker (Chatterbox) | Scottish, Nigerian, Kenyan, Ghanaian, Jamaican, Arabic (Egypt), Hebrew, Spanish, Catalan, French, German, Dutch, Italian, Romanian, Bulgarian, Lithuanian, Latin American Spanish, Brazilian Portuguese, Chinese, Japanese, Vietnamese, Indonesian, and more (27) | several minutes for a 30 s recording |
+| Quick (Piper voices) | American, British, Irish, Australian, South African, Indian | fastest |
+| Real-speaker (Chatterbox) | Scottish, Nigerian, Kenyan, Ghanaian, Jamaican, Arabic (Egypt), Hebrew, Spanish, Catalan, French, German, Dutch, Italian, Romanian, Bulgarian, Lithuanian, Latin American Spanish, Brazilian Portuguese, Chinese, Japanese, Vietnamese, Indonesian, and more (27) | slower; the first use downloads about 3 GB |
 
 Accent clips in `accents/` come from the EDACC corpus (CC BY-SA 4.0); see `accents/README.md`.
+The quick voices were trained on VCTK (CC BY 4.0), Hi-Fi TTS (CC BY 4.0) and LibriVox (public domain) recordings.
+`piper-tts` is licensed under GPL-3.0; check its terms before you distribute Spasht with it.
 
 ## Run it
 
-Requires macOS on Apple Silicon and Python 3.10.
+| System | Supported |
+|---|---|
+| Windows 10/11 (Intel or AMD) | yes; uses an NVIDIA GPU if there is one |
+| Ubuntu 22.04 / 24.04 and similar Linux | yes; uses an NVIDIA GPU if there is one |
+| macOS on Apple silicon | yes; uses the Apple GPU |
+| Intel Macs, Windows on ARM | no: PyTorch 2.6 isn't available for them |
 
-```bash
-python3.10 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-.venv/bin/python app.py
-```
+You need Python 3.10, 3.11 or 3.12. One command sets everything up the first time, then starts the app:
+
+| System | Command |
+|---|---|
+| Windows | `py -3.12 run.py` |
+| macOS | `python3.12 run.py` |
+| Ubuntu | `sudo apt install python3-venv` (once), then `python3 run.py` |
 
 Open http://localhost:7860, record, tick accents, press **Convert my voice**.
-The first run downloads the speech models (about 5 GB) from Hugging Face.
+The first run downloads a few GB of packages (into `~/.spasht/venv`; change it with `SPASHT_VENV`) and about 2 GB
+of speech models.
+
+| Setting (environment variable or `.env`) | Meaning |
+|---|---|
+| `SPASHT_DEVICE` | `auto` (default), `cuda`, `mps` or `cpu` |
+| `SPASHT_QUICK_ENGINE` | `piper` (default), or `say` for the built-in voices on macOS |
+| `SPASHT_KEEP_MINUTES` | delete recordings and results after this long (default 30) |
+
+## Install it as an app (PWA)
+
+Open Spasht in Chrome or Edge and choose **Install app** on the page or in the address bar. In Safari on a Mac,
+use **File > Add to Dock**. Spasht still has to be running on your computer to convert a voice; if it isn't, the
+app shows a page saying so. Only static files are saved for offline use, never recordings or results.
+
+## Opening Spasht to other devices
+
+By default only your own computer can open Spasht. Phones and other computers need HTTPS, which browsers also
+require for the microphone and for installing the app. Spasht won't start on a network without these settings:
+
+```
+SPASHT_HOST=0.0.0.0
+SPASHT_ALLOWED_HOSTS=spasht.example.com
+SPASHT_USERNAME=you
+SPASHT_PASSWORD=at-least-12-characters
+SPASHT_SSL_CERT=/path/to/cert.pem
+SPASHT_SSL_KEY=/path/to/key.pem
+```
+
+If a proxy provides HTTPS, keep the default `SPASHT_HOST`, set `SPASHT_BEHIND_PROXY=1` instead of the two
+certificate settings, and make sure only the proxy can reach Spasht's port.
 
 ## Using Wispr Flow for voice-to-text (optional)
 
@@ -66,31 +105,39 @@ the status line says why. `WISPR_DAILY_MINUTES` (default 60) caps paid usage.
 
 | Path | What it is |
 |---|---|
+| `run.py` | sets up and starts Spasht on any supported system |
 | `app.py`, `ui/style.css` | the web app (Gradio) |
+| `ui/pwa/`, `spasht/server.py` | installable app files and the web server |
+| `spasht/security.py` | host, origin, size and rate checks; security headers |
+| `spasht/audio.py`, `spasht/workspace.py` | recording checks; temporary files and their removal |
+| `spasht/models.py` | model downloads, fixed to known versions |
 | `spasht/pipeline.py` | `convert_many`: transcribe once, then each accent |
 | `spasht/asr.py`, `spasht/asr_wispr.py` | voice-to-text: Whisper, Wispr Flow, fallback |
 | `spasht/accents.py`, `spasht/tts.py` | accent catalog and speech engines |
 | `spasht/voice_clone.py` | voice conversion and voice-match score |
 | `spasht/cli.py` | command line, with glossary and a check that names and numbers survive |
 | `eval/` | Whisper and accent benchmarks, dataset fetchers |
-| `tests/` | `pytest` suite (36 tests, incl. a mock Wispr server) |
+| `tests/` | `pytest` suite; CI runs it on Ubuntu, Windows and macOS, including real quick-accent speech |
 
 ## Benchmarks
 
 Whisper on 80 real Indian-English clips (EDACC, 3 speakers), word error rate:
 `base.en` 9.5% · `small.en` 8.2% (default) · `large-v3-turbo` 6.1%.
 
+Run these with the environment's Python: `~/.spasht/venv/bin/python`, or
+`%USERPROFILE%\.spasht\venv\Scripts\python.exe` on Windows.
+
 ```bash
-.venv/bin/python -m eval.fetch_edacc            # download the real-voice test clips
-.venv/bin/python -m eval.asr_eval small.en large-v3-turbo --set edacc
-.venv/bin/python -m eval.asr_eval wispr --set edacc   # needs WISPR_API_KEY
-.venv/bin/python -m pytest -q tests
+python -m eval.fetch_edacc            # download the real-voice test clips
+python -m eval.asr_eval small.en large-v3-turbo --set edacc
+python -m eval.asr_eval wispr --set edacc   # needs WISPR_API_KEY
+python -m pytest -q tests
 ```
 
 ## Limits
 
 - File-based: record, then convert. Live conversion during calls is not built yet.
-- Real-speaker accents are slow on a Mac.
+- Real-speaker accents are slow, especially without a GPU.
 - No built-in Saudi or Canadian accent (the source corpus has none).
 - Accuracy numbers come from a small set of speakers.
 
