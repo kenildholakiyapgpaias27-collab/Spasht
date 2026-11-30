@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, ubuntu-24.04, windows-latest, macos-14]
+        os: [ubuntu-22.04, ubuntu-24.04, windows-latest, macos-latest]
         python: ["3.10", "3.12"]
     defaults:
       run:
@@ -30,8 +30,8 @@ jobs:
       SPASHT_MODEL_TESTS: "1"   # also create real speech in every quick accent
       HF_HUB_DISABLE_PROGRESS_BARS: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
           cache: pip
