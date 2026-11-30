@@ -1,0 +1,266 @@
+[
+  {
+    "voice": "Samantha",
+    "locale": "en_US",
+    "wer": 0.042,
+    "sample": "hi i am rohan founder of acme we grew 25% last quarter"
+  },
+  {
+    "voice": "Reed (English (US))",
+    "locale": "en_US",
+    "wer": 0.042,
+    "sample": "hi i am rowan founder of acme we grew 25% last quarter"
+  },
+  {
+    "voice": "Daniel",
+    "locale": "en_GB",
+    "wer": 0.0,
+    "sample": "hi i am rohan founder of acme we grew 25% last quarter"
+  },
+  {
+    "voice": "Shelley (English (UK))",
+    "locale": "en_GB",
+    "wer": 0.125,
+    "sample": "hi i am rohan founder of agme we grew 25% last quarter"
+  },
+  {
+    "voice": "Karen",
+    "locale": "en_AU",
+    "wer": 0.083,
+    "sample": "hi i am rowan founder of acme we grew 25% last quarter"
+  },
+  {
+    "voice": "Moira",
+    "locale": "en_IE",
+    "wer": 0.042,
+    "sample": "hi i am ravan founder of acme we grew 25% last quarter"
+  },
+  {
+    "voice": "Tessa",
+    "locale": "en_ZA",
+    "wer": 0.042,
+    "sample": "hi i am rohan founder of acme we grew 25% last quarter"
+  },
+  {
+    "voice": "Rishi",
+    "locale": "en_IN",
+    "wer": 0.042,
+    "sample": "hi i am rohan founder of acme we grew 25% last quarter"
+  },
+  {
+    "voice": "Tara (English (India))",
+    "locale": "en_IN",
+    "wer": 0.083,
+    "sample": "hi i am rohan founder aakmi we grew 25% last quarter"
+  },
+  {
+    "voice": "Majed",
+    "locale": "ar_001",
+    "wer": 0.583,
+    "sample": "hey i am rohan founder of apn we rule hamsa why shrin appears in the last quarter"
+  },
+  {
+    "voice": "Amélie",
+    "locale": "fr_CA",
+    "wer": 0.667,
+    "sample": "arie imron fundio wacme ligru wensankt persulas teukerti"
+  },
+  {
+    "voice": "Reed (French (Canada))",
+    "locale": "fr_CA",
+    "wer": 1.125,
+    "sample": "he him or her could be a fag we are going to take her slash cartier"
+  },
+  {
+    "voice": "Thomas",
+    "locale": "fr_FR",
+    "wer": 1.125,
+    "sample": "hey everyone if you like this video please like and subscribe"
+  },
+  {
+    "voice": "Mónica",
+    "locale": "es_ES",
+    "wer": 0.75,
+    "sample": "i in rowan found her of at me begravain to think of her since last quarter"
+  },
+  {
+    "voice": "Paulina",
+    "locale": "es_MX",
+    "wer": 0.417,
+    "sample": "and i am rowan founder of facme where i am 26% last quarter"
+  },
+  {
+    "voice": "Reed (Spanish (Mexico))",
+    "locale": "es_MX",
+    "wer": 1.125,
+    "sample": "he imroag founder of acme we relevant a single percent last character"
+  },
+  {
+    "voice": "Anna",
+    "locale": "de_DE",
+    "wer": 0.583,
+    "sample": "hi i am rohan founder of akhme the grief and want to see person last quarter"
+  },
+  {
+    "voice": "Reed (German (Germany))",
+    "locale": "de_DE",
+    "wer": 1.292,
+    "sample": "he is a real man he is a real man he is a real man he is a real man"
+  },
+  {
+    "voice": "Alice",
+    "locale": "it_IT",
+    "wer": 0.458,
+    "sample": "he i am ron founder of acme who is a very important person in the world"
+  },
+  {
+    "voice": "Luciana",
+    "locale": "pt_BR",
+    "wer": 0.625,
+    "sample": "and i do not want to be alone i do not want to be alone"
+  },
+  {
+    "voice": "Joana",
+    "locale": "pt_PT",
+    "wer": 0.667,
+    "sample": "emruen founder of fatmul i agree with you thank you very much"
+  },
+  {
+    "voice": "Kyoko",
+    "locale": "ja_JP",
+    "wer": 0.833,
+    "sample": "hi i am rohan and i am a black woman and i am going to show you how to do this"
+  },
+  {
+    "voice": "Reed (Japanese (Japan))",
+    "locale": "ja_JP",
+    "wer": 4.208,
+    "sample": "hi i r 0 h n f l u n r e r 0 b l h e m e d 0 t 0 r e r e w n e l g p a s n t 0 l s t q u a r t r d 0 t 0"
+  },
+  {
+    "voice": "Yuna",
+    "locale": "ko_KR",
+    "wer": 0.625,
+    "sample": "hi i am daphne founder of admo we grew up in the central institute hotel"
+  },
+  {
+    "voice": "Tingting",
+    "locale": "zh_CN",
+    "wer": 0.25,
+    "sample": "hi i am rowan founder of akm we grew our show up since last quarter"
+  },
+  {
+    "voice": "Reed (Chinese (China mainland))",
+    "locale": "zh_CN",
+    "wer": 0.833,
+    "sample": "he is rohan founder of asme welcome to person to us director"
+  },
+  {
+    "voice": "Meijia",
+    "locale": "zh_TW",
+    "wer": 0.292,
+    "sample": "hi i am rofan founder of acm we grew our shawl per cent last quarter"
+  },
+  {
+    "voice": "Lekha",
+    "locale": "hi_IN",
+    "wer": 0.25,
+    "sample": "hi i am rohan founder of agn we grew purchase percent lost quota"
+  },
+  {
+    "voice": "Vani",
+    "locale": "ta_IN",
+    "wer": 0.375,
+    "sample": "hi i am rahan founder of akm we grew iruba to a new percent last water"
+  },
+  {
+    "voice": "Geeta",
+    "locale": "te_IN",
+    "wer": 0.25,
+    "sample": "hi i am rahan founder of atom we grew arabidupa saint last quarter"
+  },
+  {
+    "voice": "Soumya",
+    "locale": "kn_IN",
+    "wer": 0.167,
+    "sample": "hi i am rahan founder of atom we grew ipataidu percent last quarter"
+  },
+  {
+    "voice": "Piya",
+    "locale": "bn_IN",
+    "wer": 0.708,
+    "sample": "hi imelyon rahon fender ojwauk vibhru kunchish kossan class jotar"
+  },
+  {
+    "voice": "Milena",
+    "locale": "ru_RU",
+    "wer": 0.25,
+    "sample": "hi i am rohan founder of akm we grew 25% less quarter"
+  },
+  {
+    "voice": "Yelda",
+    "locale": "tr_TR",
+    "wer": 0.667,
+    "sample": "krsna umaruhana falnda or fajme viguru yirmi bespasam plaskalauta"
+  },
+  {
+    "voice": "Carmit",
+    "locale": "he_IL",
+    "wer": 0.208,
+    "sample": "hi i am ryan founder of akm we grow a 3% last quarter"
+  },
+  {
+    "voice": "Xander",
+    "locale": "nl_NL",
+    "wer": 0.583,
+    "sample": "he ein rohan founder of agme will revolve and win 20% lost quarter"
+  },
+  {
+    "voice": "Alva",
+    "locale": "sv_SE",
+    "wer": 0.833,
+    "sample": "he imru han forewounder of akhma vegri av sugufem pashant last kuatar"
+  },
+  {
+    "voice": "Zosia",
+    "locale": "pl_PL",
+    "wer": 1.208,
+    "sample": "he imrohan fell under of atsuma we grieved you with this challenge but let us get started"
+  },
+  {
+    "voice": "Damayanti",
+    "locale": "id_ID",
+    "wer": 0.167,
+    "sample": "hi i am rohan founder of achme we grew duapuluhlima percent last quarter"
+  },
+  {
+    "voice": "Amira",
+    "locale": "ms_MY",
+    "wer": 0.25,
+    "sample": "hi i am rohan founder of ashmay we grew duapololima percent last quarter"
+  },
+  {
+    "voice": "Kanya",
+    "locale": "th_TH",
+    "wer": 0.458,
+    "sample": "hi i am raghun founder of art mikro is purpose in last quarter"
+  },
+  {
+    "voice": "Linh",
+    "locale": "vi_VN",
+    "wer": 0.833,
+    "sample": "he i zohan fauno lo e akme oiglu haimu ilamto senla koto"
+  },
+  {
+    "voice": "Melina",
+    "locale": "el_GR",
+    "wer": 0.25,
+    "sample": "hi i am rohan founder of agn we grew ecoship in the percent last quarter"
+  },
+  {
+    "voice": "Satu",
+    "locale": "fi_FI",
+    "wer": 0.375,
+    "sample": "hi i am rohan founder of akme we grow cocksick with a busy person last quarter"
+  }
+]

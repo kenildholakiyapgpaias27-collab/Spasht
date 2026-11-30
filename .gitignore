@@ -1,0 +1,21 @@
+# secrets and local settings
+.env
+
+# environment and caches
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.cache/
+.DS_Store
+
+# personal audio: never commit voice recordings
+outputs/
+profile/
+eval/real/team/
+
+# large or regenerable test data (rebuild with the eval scripts)
+eval/real/edacc/
+eval/clips/
+samples/
+spasht-github.zip

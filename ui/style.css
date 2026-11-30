@@ -1,0 +1,42 @@
+/* Layout: one narrow column, three numbered steps top to bottom; results as a grid of players. */
+:root {
+  --sp-ink: #15212b;
+  --sp-ink-2: #4a5966;
+  --sp-paper: #f3f5f6;
+  --sp-panel: #ffffff;
+  --sp-line: #dde3e7;
+  --sp-display: "Bricolage Grotesque", "Instrument Sans", system-ui, sans-serif;
+}
+.dark {
+  --sp-ink: #e4eaee;
+  --sp-ink-2: #a9b6bf;
+  --sp-paper: #0e1418;
+  --sp-panel: #151d23;
+  --sp-line: #26323b;
+}
+
+.gradio-container { max-width: 760px !important; margin: 0 auto !important; }
+footer { display: none !important; }
+
+.sp-head { padding: 8px 2px 4px; }
+.sp-word { font-family: var(--sp-display); font-size: 34px; font-weight: 800; letter-spacing: -0.02em; color: var(--sp-ink); line-height: 1.1; }
+.sp-tag { font-size: 16px; color: var(--sp-ink-2); margin-top: 6px; max-width: 52ch; }
+
+.sp-card { background: var(--sp-panel) !important; border: 1px solid var(--sp-line) !important; border-radius: 16px !important;
+  padding: 18px !important; gap: 12px !important; }
+.sp-step { display: flex; align-items: center; gap: 12px; }
+.sp-step b { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--sp-ink); color: var(--sp-paper);
+  display: grid; place-items: center; font-family: var(--sp-display); font-size: 15px; font-weight: 700; }
+.sp-step h2 { margin: 0; font-family: var(--sp-display); font-size: 20px; font-weight: 700; color: var(--sp-ink); letter-spacing: -0.01em; }
+
+.sp-go { min-height: 56px !important; font-family: var(--sp-display) !important; font-size: 18px !important; font-weight: 700 !important; }
+.sp-status { min-height: 1.5em; text-align: center; color: var(--sp-ink-2); }
+.sp-status p { margin: 0 !important; }
+
+.sp-grid { flex-wrap: wrap !important; gap: 12px !important; }
+.sp-grid > .sp-out { flex: 1 1 300px !important; min-width: 0 !important; }
+
+.sp-chips { margin-top: 10px; }
+.sp-chip { display: inline-block; font-size: 12.5px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--sp-line); color: var(--sp-ink-2); background: var(--sp-panel); }
+.sp-chip.on { border-color: #1c8f6a; color: #1c8f6a; }
+.sp-chip.warn { border-color: #c4552f; color: #c4552f; }

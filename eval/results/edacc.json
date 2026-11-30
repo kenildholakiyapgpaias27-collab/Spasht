@@ -1,0 +1,25 @@
+{
+  "set": "edacc",
+  "clips": 80,
+  "when": "2026-11-30 15:53",
+  "models": [
+    {
+      "model": "base.en",
+      "wer": 0.09480715363068304,
+      "terms": null,
+      "sec_per_clip": 1.9083660185337066
+    },
+    {
+      "model": "small.en",
+      "wer": 0.08209437621202327,
+      "terms": null,
+      "sec_per_clip": 3.947557348012924
+    },
+    {
+      "model": "large-v3-turbo",
+      "wer": 0.06119370825253178,
+      "terms": null,
+      "sec_per_clip": 12.780740720033645
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "set": "synthetic",
+  "clips": 10,
+  "when": "2026-11-30 17:42",
+  "models": [
+    {
+      "model": "base.en",
+      "wer": 0.014598540145985401,
+      "terms": 1.0,
+      "sec_per_clip": 0.8417043685913086
+    }
+  ]
+}
