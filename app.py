@@ -34,22 +34,33 @@ SLOW = [(a.label, a.id) for a in ALL if a.engine == "reference" and a.id != acce
 DEFAULT = ["uk", "us", "au"]
 SLOTS = [a for a in ALL if a.id != accents.CUSTOM]  # one result player per accent, shown when picked
 
+# Palette: peacock and saffron. Deep teal text, peacock actions, saffron highlights.
 THEME = gr.themes.Base(
-    primary_hue=gr.themes.colors.amber,
+    primary_hue=gr.themes.colors.teal,
     neutral_hue=gr.themes.colors.slate,
     radius_size=gr.themes.sizes.radius_md,
     font=["Instrument Sans", "system-ui", "-apple-system", "sans-serif"],
 ).set(
-    body_background_fill="#f3f5f6", body_background_fill_dark="#0e1418",
-    block_background_fill="#ffffff", block_background_fill_dark="#151d23",
-    block_border_color="#dde3e7", block_border_color_dark="#26323b",
-    button_primary_background_fill="#e4a11b", button_primary_background_fill_dark="#f0b23a",
-    button_primary_background_fill_hover="#d39314", button_primary_background_fill_hover_dark="#f5c159",
-    button_primary_text_color="#1b1405", button_primary_text_color_dark="#1b1405",
-    checkbox_label_background_fill_selected="#fbf0d6", checkbox_label_background_fill_selected_dark="#3a2d10",
-    checkbox_label_border_color_selected="#e4a11b", checkbox_label_border_color_selected_dark="#f0b23a",
+    body_background_fill="#F6F8F7", body_background_fill_dark="#0B1A1E",
+    body_text_color="#0B3C49", body_text_color_dark="#E6F0F0",
+    body_text_color_subdued="#4E6B72", body_text_color_subdued_dark="#9DB6BA",
+    block_background_fill="#FFFFFF", block_background_fill_dark="#10262B",
+    block_border_color="#D7E3E3", block_border_color_dark="#1E3A40",
+    block_label_text_color="#4E6B72", block_label_text_color_dark="#9DB6BA",
+    block_title_text_color="#0B3C49", block_title_text_color_dark="#E6F0F0",
+    button_primary_background_fill="#0E7C86", button_primary_background_fill_dark="#2BB3BE",
+    button_primary_background_fill_hover="#0B6670", button_primary_background_fill_hover_dark="#4CC6CF",
+    button_primary_text_color="#FFFFFF", button_primary_text_color_dark="#06262C",
+    checkbox_label_background_fill="#EEF3F3", checkbox_label_background_fill_dark="#16323A",
+    checkbox_label_background_fill_hover="#E3EEEE", checkbox_label_background_fill_hover_dark="#1B3B44",
+    checkbox_label_background_fill_selected="#DDEFEF", checkbox_label_background_fill_selected_dark="#123A40",
+    checkbox_label_border_color_selected="#0E7C86", checkbox_label_border_color_selected_dark="#2BB3BE",
+    checkbox_background_color_selected="#0E7C86", checkbox_background_color_selected_dark="#2BB3BE",
+    checkbox_border_color_selected="#0E7C86", checkbox_border_color_selected_dark="#2BB3BE",
+    slider_color="#F29F05", slider_color_dark="#F5B13D",
     block_title_text_weight="600",
 )
+WAVE = gr.WaveformOptions(waveform_color="#9CC9CC", waveform_progress_color="#F29F05")
 # Fonts load without blocking the first paint (media="print" swap).
 HEAD = ('<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800'
@@ -118,7 +129,7 @@ with gr.Blocks(title="Spasht") as demo:
 
     with gr.Column(elem_classes="sp-card"):
         gr.HTML('<div class="sp-step"><b>1</b><h2>Record your voice</h2></div>')
-        audio = gr.Audio(sources=["microphone", "upload"], type="filepath", show_label=False)
+        audio = gr.Audio(sources=["microphone", "upload"], type="filepath", show_label=False, waveform_options=WAVE)
 
     with gr.Column(elem_classes="sp-card"):
         gr.HTML('<div class="sp-step"><b>2</b><h2>Pick the accents you want</h2></div>')
@@ -134,7 +145,7 @@ with gr.Blocks(title="Spasht") as demo:
         gr.HTML('<div class="sp-step"><b>3</b><h2>Your voice in each accent</h2></div>')
         with gr.Row(elem_classes="sp-grid"):
             players = [gr.Audio(label=a.name, type="filepath", interactive=False, visible=False,
-                                elem_classes="sp-out") for a in SLOTS]
+                                elem_classes="sp-out", waveform_options=WAVE) for a in SLOTS]
 
     go.click(convert, [audio, fast, slow], [status, *players])
 
