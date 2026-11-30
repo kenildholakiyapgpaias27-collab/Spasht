@@ -1,0 +1,194 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Spasht deck</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=block">
+<style>
+/* 16:9 slides, peacock and saffron. One idea per slide; big type; the hero visual repeats on title and close. */
+:root { --mist:#F6F8F7; --panel:#FFFFFF; --ink:#0B3C49; --ink2:#4E6B72; --line:#D7E3E3; --peacock:#0E7C86; --tint:#DDEFEF; --saffron:#F29F05; --sink:#3D2600;
+  --display:"Bricolage Grotesque","Instrument Sans",sans-serif; --body:"Instrument Sans",-apple-system,sans-serif; --mono:"JetBrains Mono",Menlo,monospace; }
+@page { size: 1920px 1080px; margin: 0; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--mist); color: var(--ink); font-family: var(--body); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.slide { width: 1920px; height: 1080px; padding: 96px 120px; position: relative; overflow: hidden; page-break-after: always; break-after: page; display: flex; flex-direction: column; }
+.slide:last-child { page-break-after: auto; break-after: auto; }
+.slide::before { content:""; position:absolute; width:520px; height:520px; border-radius:50%; background:var(--tint); left:-300px; top:-320px; opacity:.7; }
+.slide > * { position: relative; }
+.eyebrow { font-family: var(--mono); font-size: 22px; letter-spacing: .14em; text-transform: uppercase; color: var(--peacock); margin: 0 0 22px; }
+h1 { font-family: var(--display); font-weight: 800; font-size: 120px; line-height: 1; letter-spacing: -.04em; margin: 0; }
+h2 { font-family: var(--display); font-weight: 800; font-size: 72px; line-height: 1.04; letter-spacing: -.03em; margin: 0 0 28px; max-width: 1400px; }
+.gold { color: var(--saffron); }
+p.lede { font-size: 34px; line-height: 1.45; color: var(--ink2); margin: 0; max-width: 1250px; }
+.foot { position: absolute; left: 120px; right: 120px; bottom: 48px; display: flex; justify-content: space-between; font-size: 20px; color: var(--ink2); }
+.foot svg { height: 34px; width: auto; }
+.grow { flex: 1; }
+.cards { display: grid; gap: 28px; }
+.card { background: var(--panel); border-radius: 26px; padding: 40px; box-shadow: inset 0 0 0 2px var(--line); }
+.card h3 { font-family: var(--display); font-size: 38px; font-weight: 700; margin: 18px 0 10px; letter-spacing: -.015em; }
+.card p { font-size: 26px; line-height: 1.45; color: var(--ink2); margin: 0; }
+.num { width: 60px; height: 60px; border-radius: 50%; background: var(--saffron); color: var(--sink); display: grid; place-items: center; font-family: var(--display); font-weight: 800; font-size: 30px; }
+.big { font-family: var(--display); font-weight: 800; font-size: 84px; letter-spacing: -.03em; line-height: 1; color: var(--ink); }
+.big.gold { color: var(--saffron); }
+.small { font-size: 22px; color: var(--ink2); }
+table { border-collapse: collapse; width: 100%; font-size: 23px; }
+th { white-space: nowrap; text-align: left; font-family: var(--mono); font-size: 18px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink2); font-weight: 500; padding: 0 16px 14px; border-bottom: 2px solid var(--line); }
+td { padding: 11px 14px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+td.r, th.r { text-align: right; }
+tr.total td { font-weight: 600; border-bottom: 0; color: var(--ink); background: var(--tint); }
+.chip { display: inline-block; font-size: 30px; padding: 12px 26px; border-radius: 999px; background: var(--panel); box-shadow: inset 0 0 0 2px var(--line); margin: 0 12px 16px 0; }
+.chip.q { background: var(--tint); box-shadow: none; }
+.flow { display: flex; align-items: center; gap: 22px; }
+.pill { background: var(--panel); border-radius: 30px; padding: 26px 30px; box-shadow: 0 16px 40px -18px rgba(11,60,73,.35), inset 0 0 0 2px var(--line); }
+.pill b { display: flex; align-items: center; gap: 12px; font-size: 26px; }
+.flag { width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(#FF9933 0 33.3%, #fff 33.3% 66.6%, #138808 66.6%); box-shadow: inset 0 0 0 1px var(--line); }
+.bars { display: flex; gap: 5px; align-items: center; height: 46px; margin-top: 12px; }
+.bars i { width: 5px; border-radius: 3px; background: var(--ink2); opacity: .55; }
+.bars.out i { background: var(--peacock); opacity: 1; }
+.mic { width: 170px; height: 170px; border-radius: 50%; background: var(--panel); display: grid; place-items: center; box-shadow: 0 0 0 26px rgba(14,124,134,.10), 0 0 0 56px rgba(14,124,134,.07); }
+.arrow { font-family: var(--mono); color: var(--peacock); font-size: 26px; }
+.pipe { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; margin-top: 30px; }
+.pipe > div { padding: 30px 30px 34px; border-left: 4px solid var(--saffron); }
+.pipe > div:first-child { border-left-color: var(--peacock); }
+.pipe .k { font-family: var(--mono); font-size: 19px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink2); }
+.pipe .n { font-family: var(--display); font-size: 40px; font-weight: 700; margin: 8px 0; }
+.pipe p { font-size: 24px; color: var(--ink2); margin: 0; line-height: 1.4; }
+.src { font-size: 18px; color: var(--ink2); line-height: 1.4; }
+.shot { border-radius: 22px; box-shadow: 0 30px 60px -30px rgba(11,60,73,.45), inset 0 0 0 2px var(--line); width: 100%; height: 700px; object-fit: cover; object-position: top; }
+</style></head><body>
+
+<!-- 1 · title -->
+<section class="slide" style="justify-content:center">
+  <svg viewBox="0 0 268 76" style="height:96px;width:auto;margin-bottom:56px;align-self:flex-start"><circle cx="38" cy="38" r="33" fill="none" stroke="#0E7C86" stroke-width="3.5"/><g stroke-linecap="round" stroke-width="8"><line x1="24" y1="29" x2="24" y2="47" stroke="#0B3C49"/><line x1="38" y1="16" x2="38" y2="60" stroke="#F29F05"/><line x1="52" y1="29" x2="52" y2="47" stroke="#0B3C49"/></g><text x="86" y="52" fill="#0B3C49" style="font-family:'Bricolage Grotesque';font-weight:800;font-size:46px;letter-spacing:-1.4px">Spasht</text></svg>
+  <h1>Your English.<br>Your Voice.<br><span class="gold">A Global Accent.</span></h1>
+  <p class="lede" style="margin-top:44px">Speak naturally in your Indian English accent. Your client hears the same words in a clear international accent, still in your own voice.</p>
+  <div class="foot"><span>Scaler × Wispr competition · student project</span><span>github.com/kenildholakiyapgpaias27-collab/Spasht</span></div>
+</section>
+
+<!-- 2 · problem -->
+<section class="slide">
+  <p class="eyebrow">The problem</p>
+  <h2>Indian professionals pay an invisible <span class="gold">accent tax</span> on every global call</h2>
+  <div class="cards grow" style="grid-template-columns:repeat(3,1fr);margin-top:30px;align-content:start">
+    <div class="card"><div class="big">“Repeat that?”</div><h3>Calls run longer</h3><p>Clients ask people to repeat names, numbers and prices, so meetings stretch and details slip.</p></div>
+    <div class="card"><div class="big">CSAT ↓</div><h3>Scores lag</h3><p>Customer satisfaction stays a few points below US-based peers doing the same work.</p></div>
+    <div class="card"><div class="big">Back office</div><h3>Careers stall</h3><p>Strong talent gets kept away from client-facing and leadership roles, and firms miss higher-margin work.</p></div>
+  </div>
+  <div class="foot"><span>Spasht</span><span>2</span></div>
+</section>
+
+<!-- 3 · secondary research: India accent -->
+<section class="slide">
+  <p class="eyebrow">Secondary research · India accent market</p>
+  <h2 style="font-size:54px;margin-bottom:22px">About <span class="gold">2 million</span> Indian professionals speak to US and UK clients by voice</h2>
+  <div style="display:grid;grid-template-columns:1.5fr 1fr;gap:48px;margin-top:6px" class="grow">
+    <div>
+      <table>
+        <thead><tr><th>Segment</th><th class="r">Total</th><th class="r">US/UK voice share</th><th class="r">Addressable</th></tr></thead>
+        <tbody>
+          <tr><td>IT services and GCCs</td><td class="r">5.4M</td><td class="r">~20% client-facing</td><td class="r">~1,000,000</td></tr>
+          <tr><td>BPO and support exporters</td><td class="r">1.3M</td><td class="r">~60% US/UK accounts</td><td class="r">~800,000</td></tr>
+          <tr><td>B2B SaaS sales and CX</td><td class="r">~200k</td><td class="r">heavy US/UK call volume</td><td class="r">~60,000</td></tr>
+          <tr><td>Freelancers (Upwork etc.)</td><td class="r">400k</td><td class="r">~15% close by voice</td><td class="r">~60,000</td></tr>
+          <tr><td>Agencies and consultancies</td><td class="r">150k</td><td class="r">~25% Western clients</td><td class="r">~40,000</td></tr>
+          <tr><td>Founders pitching US/UK VCs</td><td class="r">—</td><td class="r">per 12-month cycle</td><td class="r">~5,000</td></tr>
+          <tr class="total"><td>Cross-border addressable base</td><td></td><td></td><td class="r">~2,000,000</td></tr>
+        </tbody>
+      </table>
+      <p class="src" style="margin-top:18px">Desk estimates from public industry figures; shares are assumptions, filtered to people who speak to US/UK clients by voice.</p>
+    </div>
+    <div style="display:grid;gap:22px;align-content:start">
+      <div class="card" style="padding:30px 34px"><div class="big gold" style="font-size:64px">20,000–40,000</div><p style="margin-top:10px">paying seats at 1–2% share in 3 years; 5–8% share within 7 years</p></div>
+      <div class="card" style="padding:30px 34px"><div class="big" style="font-size:64px">₹60–120 cr</div><p style="margin-top:10px">annual contracted revenue at 1–2% share by Year 3</p></div>
+      <div class="card" style="padding:30px 34px"><div class="big" style="font-size:64px">14–15% · 20%</div><p style="margin-top:10px">first-call-resolution and CSAT lift Sanas reports in BPOs: the benchmark for what accent help can do</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>Spasht</span><span>3</span></div>
+</section>
+
+<!-- 4 · solution -->
+<section class="slide">
+  <p class="eyebrow">The solution</p>
+  <h2>Record once. Hear yourself in any accent.</h2>
+  <div class="flow" style="margin:40px 0 56px">
+    <div class="pill"><b><span class="flag"></span>Indian Accent</b><div class="bars"><i style="height:12px"></i><i style="height:22px"></i><i style="height:34px"></i><i style="height:18px"></i><i style="height:40px"></i><i style="height:26px"></i><i style="height:14px"></i><i style="height:30px"></i><i style="height:20px"></i><i style="height:10px"></i></div></div>
+    <span class="arrow">···→</span>
+    <div class="mic"><svg viewBox="0 0 24 24" width="70" height="70" fill="none" stroke="#0B3C49" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3" fill="#0B3C49"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8.5 21h7"/></svg></div>
+    <span class="arrow">···→</span>
+    <div class="pill"><b><svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="#0B3C49" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 2.6 15.4 0 18M12 3c-2.6 2.6-2.6 15.4 0 18"/></svg>International Accent</b><div class="bars out"><i style="height:14px"></i><i style="height:26px"></i><i style="height:38px"></i><i style="height:30px"></i><i style="height:44px"></i><i style="height:30px"></i><i style="height:38px"></i><i style="height:26px"></i><i style="height:18px"></i><i style="height:10px"></i></div></div>
+  </div>
+  <div class="cards" style="grid-template-columns:repeat(3,1fr)">
+    <div class="card"><div class="num">1</div><h3>Record your voice</h3><p>Speak naturally, the way you would on a client call.</p></div>
+    <div class="card"><div class="num">2</div><h3>Pick your accents</h3><p>British, American, Australian, Irish, or 29 more from real speakers.</p></div>
+    <div class="card"><div class="num">3</div><h3>Hear yourself</h3><p>One clip per accent, re-voiced so it still sounds like you.</p></div>
+  </div>
+  <div class="foot"><span>Spasht</span><span>4</span></div>
+</section>
+
+<!-- 5 · how it works -->
+<section class="slide">
+  <p class="eyebrow">How it works</p>
+  <h2>Same words, same voice. Only the accent changes.</h2>
+  <div class="pipe">
+    <div><span class="k">Hear</span><div class="n">Voice to text</div><p>OpenAI Whisper on your own computer, or the Wispr Flow API, with automatic fallback.</p></div>
+    <div><span class="k">Re-speak</span><div class="n">New accent</div><p>Quick studio voices, or Chatterbox copying a real speaker's accent from a short clip.</p></div>
+    <div><span class="k">Re-voice</span><div class="n">Your voice</div><p>Chatterbox voice conversion swaps the stock voice for yours.</p></div>
+    <div><span class="k">Check</span><div class="n">Meaning Lock</div><p>Names, numbers and amounts are checked so "$12,500" never turns into something else.</p></div>
+  </div>
+  <div class="cards" style="grid-template-columns:repeat(3,1fr);margin-top:34px">
+    <div class="card"><h3 style="margin-top:0">Private by default</h3><p>Runs on the user's computer; audio leaves it only if they switch on Wispr Flow.</p></div>
+    <div class="card"><h3 style="margin-top:0">Any computer</h3><p>Windows, macOS and Linux with one command, plus an installable web app.</p></div>
+    <div class="card"><h3 style="margin-top:0">Safe to share</h3><p>Stays local unless a password and HTTPS are set; inaudible AI watermark on output.</p></div>
+  </div>
+  <div class="foot"><span>Spasht</span><span>5</span></div>
+</section>
+
+<!-- 6 · product -->
+<section class="slide">
+  <p class="eyebrow">The product</p>
+  <h2 style="margin-bottom:34px">One screen: record, pick, convert</h2>
+  <img class="shot" src="../screenshot.png" alt="Spasht app">
+  <div class="foot"><span>Spasht</span><span>6</span></div>
+</section>
+
+<!-- 7 · accents -->
+<section class="slide">
+  <p class="eyebrow">33 accents</p>
+  <h2>Speak to the room you're in</h2>
+  <div style="margin-top:20px">
+    <span class="chip q">American</span><span class="chip q">British</span><span class="chip q">Irish</span><span class="chip q">Australian</span><span class="chip q">South African</span><span class="chip q">Indian</span>
+    <span class="chip">Scottish</span><span class="chip">Southern England</span><span class="chip">General US</span><span class="chip">Nigerian</span><span class="chip">Kenyan</span><span class="chip">Ghanaian</span><span class="chip">Jamaican</span>
+    <span class="chip">Arabic (Egypt)</span><span class="chip">Hebrew (Israel)</span><span class="chip">Spanish</span><span class="chip">Catalan</span><span class="chip">French</span><span class="chip">German</span><span class="chip">Dutch</span><span class="chip">Italian</span>
+    <span class="chip">Romanian</span><span class="chip">Bulgarian</span><span class="chip">Lithuanian</span><span class="chip">Latin American Spanish</span><span class="chip">Brazilian Portuguese</span>
+    <span class="chip">Mandarin Chinese</span><span class="chip">Japanese</span><span class="chip">Vietnamese</span><span class="chip">Indonesian</span><span class="chip">+ any accent from your own clip</span>
+  </div>
+  <p class="lede" style="margin-top:36px;font-size:28px"><span class="chip q" style="font-size:20px;padding:6px 14px;vertical-align:4px">Quick</span> ready in about the length of the recording &nbsp;·&nbsp; others copied from real speakers in the EDACC corpus (CC BY-SA 4.0)</p>
+  <div class="foot"><span>Spasht</span><span>7</span></div>
+</section>
+
+<!-- 8 · results -->
+<section class="slide">
+  <p class="eyebrow">What we measured</p>
+  <h2>Still sounds like you. Hears you correctly.</h2>
+  <div class="cards" style="grid-template-columns:repeat(3,1fr);margin-top:24px">
+    <div class="card"><div class="big gold">76–91%</div><h3>Voice match</h3><p>Converted clips vs the speaker's own voice. Two different people score about 66%.</p></div>
+    <div class="card"><div class="big">6.1%</div><h3>Word error rate</h3><p>Whisper large-v3-turbo on 80 real Indian-English clips (EDACC). small.en: 8.2%.</p></div>
+    <div class="card"><div class="big">100%</div><h3>Names and numbers</h3><p>Protected terms recognised on our business-call test set with small.en and base.en.</p></div>
+  </div>
+  <p class="src" style="margin-top:34px">Real-voice set: 3 Indian-English speakers, so a small sample. Next: record our team with the built-in test bench.</p>
+  <div class="foot"><span>Spasht</span><span>8</span></div>
+</section>
+
+<!-- 9 · roadmap -->
+<section class="slide">
+  <p class="eyebrow">What's next</p>
+  <h2>From recorded clips to live calls</h2>
+  <div class="cards" style="grid-template-columns:repeat(3,1fr);margin-top:24px">
+    <div class="card"><div class="num">1</div><h3>Live conversion</h3><p>Convert speech in short chunks as you talk, using Wispr Flow streaming for speed.</p></div>
+    <div class="card"><div class="num">2</div><h3>Zoom, Meet, Teams</h3><p>A virtual microphone so clients hear Spasht directly in the meeting.</p></div>
+    <div class="card"><div class="num">3</div><h3>Pilot with a BPO team</h3><p>Measure CSAT, call length and "please repeat" requests against a control group.</p></div>
+  </div>
+  <div style="margin-top:auto;margin-bottom:80px">
+    <p class="lede" style="font-size:40px;color:var(--ink)"><b>Your English. Your Voice.</b> <span class="gold"><b>A Global Accent.</b></span></p>
+    <p class="small" style="margin-top:12px">github.com/kenildholakiyapgpaias27-collab/Spasht</p>
+  </div>
+  <div class="foot"><span>Spasht</span><span>9</span></div>
+</section>
+</body></html>
