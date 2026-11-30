@@ -1,5 +1,5 @@
 """Which macOS voices speak *English* intelligibly? Renders business lines in every candidate voice,
-transcribes them with Whisper and reports word error rate. Accents above the cut-off are hidden in the app.
+transcribes them with Whisper and reports word error rate. (macOS only.) Accents above the cut-off are hidden in the app.
 
     .venv/bin/python -m eval.accent_eval            # writes eval/results/accents.json
 """
@@ -60,7 +60,7 @@ def main() -> None:
         out.append({"voice": voice, "locale": loc, "wer": round(wer, 3), "sample": hyps[0]})
         print(f"{voice:34s} {loc:7s} WER {wer:6.1%}   {hyps[0][:70]}", flush=True)
     Path("eval/results").mkdir(parents=True, exist_ok=True)
-    Path("eval/results/accents.json").write_text(json.dumps(out, indent=2, ensure_ascii=False))
+    Path("eval/results/accents.json").write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
 if __name__ == "__main__":

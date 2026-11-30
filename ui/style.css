@@ -40,3 +40,9 @@ footer { display: none !important; }
 .sp-chip { display: inline-block; font-size: 12.5px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--sp-line); color: var(--sp-ink-2); background: var(--sp-panel); }
 .sp-chip.on { border-color: #1c8f6a; color: #1c8f6a; }
 .sp-chip.warn { border-color: #c4552f; color: #c4552f; }
+.sp-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sp-install { font: inherit; font-size: 13px; font-weight: 600; padding: 6px 14px; border-radius: 999px; border: 0; cursor: pointer;
+  background: var(--sp-ink); color: var(--sp-paper); }
+.sp-install[hidden] { display: none; }
+.sp-install:focus-visible { outline: 3px solid #e4a11b; outline-offset: 2px; }
+@media (display-mode: standalone) { .sp-install { display: none; } }

@@ -1,6 +1,6 @@
 """Speech-to-text. Two engines:
 
-- "whisper": OpenAI Whisper running locally (faster-whisper / CTranslate2). Default; free; audio stays on this Mac.
+- "whisper": OpenAI Whisper running locally (faster-whisper / CTranslate2). Default; free; audio stays on this computer.
 - "wispr":   Wispr Flow cloud API (spasht/asr_wispr.py). Turned on with SPASHT_ASR=wispr + WISPR_API_KEY.
              If Wispr fails (no key, network, limit, server error), local Whisper is used instead.
 """
@@ -8,7 +8,7 @@ import logging
 import threading
 from functools import lru_cache
 
-from spasht import config, textnorm
+from spasht import config, models, textnorm
 
 _lock = threading.Lock()
 log = logging.getLogger("spasht.asr")
@@ -16,12 +16,22 @@ log = logging.getLogger("spasht.asr")
 
 @lru_cache(maxsize=4)
 def _load(name: str):
-    from faster_whisper import WhisperModel
-    kw = dict(device=config.WHISPER_DEVICE, compute_type=config.WHISPER_COMPUTE)
+    # PyTorch must load before Whisper's engine (CTranslate2). On Windows both include a file named
+    # cudnn64_9.dll; if CTranslate2's copy loads first, the app crashes when PyTorch uses an NVIDIA GPU.
+    import torch  # noqa: F401
+    from faster_whisper import WhisperModel, download_model
+    revision = models.WHISPER_REVISIONS.get(name)
     try:  # cached copy, no network round-trip
-        return WhisperModel(name, local_files_only=True, **kw)
+        path = download_model(name, local_files_only=True, revision=revision)
     except Exception:  # first use of this model: download it
-        return WhisperModel(name, **kw)
+        path = download_model(name, revision=revision)
+    try:
+        return WhisperModel(path, device=config.WHISPER_DEVICE, compute_type=config.WHISPER_COMPUTE)
+    except (RuntimeError, ValueError) as e:  # this build has no support for that device or precision
+        if config.WHISPER_DEVICE == "cpu" and config.WHISPER_COMPUTE == "int8":
+            raise
+        log.warning("Whisper can't use %s/%s (%s). Using the CPU.", config.WHISPER_DEVICE, config.WHISPER_COMPUTE, e)
+        return WhisperModel(path, device="cpu", compute_type="int8")
 
 
 def _model(name: str | None = None):

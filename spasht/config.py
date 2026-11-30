@@ -10,6 +10,18 @@ WHISPER_DEVICE = os.getenv("SPASHT_WHISPER_DEVICE", "mps" if _APPLE else "cpu") 
 WHISPER_COMPUTE = os.getenv("SPASHT_WHISPER_COMPUTE", "float16" if _APPLE else "int8")
 WHISPER_BEAM = int(os.getenv("SPASHT_WHISPER_BEAM", "5"))
 
+# Where the voice models run: auto | cuda (NVIDIA) | mps (Apple) | cpu
+DEVICE = os.getenv("SPASHT_DEVICE", "auto").strip().lower()
+# Refinement steps in voice conversion (10 is the model default). Fewer is faster but may sound worse.
+VC_STEPS = int(os.getenv("SPASHT_VC_STEPS", "10"))
+# Quick accents: piper (same voices on Windows, macOS and Linux) | say (built-in voices, macOS only)
+QUICK_ENGINE = os.getenv("SPASHT_QUICK_ENGINE", "piper").strip().lower()
+# Temporary recordings and results are deleted after this many minutes.
+KEEP_MINUTES = float(os.getenv("SPASHT_KEEP_MINUTES", "30"))
+# Longest recording accepted, and the largest upload.
+MAX_SECONDS = float(os.getenv("SPASHT_MAX_SECONDS", "180"))
+MAX_UPLOAD_MB = int(os.getenv("SPASHT_MAX_UPLOAD_MB", "40"))
+
 PROFILE_PATH = Path(os.getenv("SPASHT_PROFILE", "profile/voice.wav"))
 
 # Speech-to-text engine: "whisper" (local, default) or "wispr" (Wispr Flow cloud API, needs WISPR_API_KEY).

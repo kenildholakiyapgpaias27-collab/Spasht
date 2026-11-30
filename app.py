@@ -18,13 +18,17 @@ def _load_env_file(path) -> None:
 
 _load_env_file(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
 
+import logging
+import sys
 import threading
 from pathlib import Path
 
 import gradio as gr
 
-from spasht import accents, asr, asr_wispr, config, voice_clone
+from spasht import accents, asr, asr_wispr, config, tts, voice_clone, workspace
 from spasht.pipeline import PipelineError, convert_many
+
+log = logging.getLogger("spasht.app")
 
 HERE = Path(__file__).parent
 
@@ -50,10 +54,12 @@ THEME = gr.themes.Base(
     checkbox_label_border_color_selected="#e4a11b", checkbox_label_border_color_selected_dark="#f0b23a",
     block_title_text_weight="600",
 )
-# Fonts load without blocking the first paint (media="print" swap).
-HEAD = ('<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
-        '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800'
-        '&family=Instrument+Sans:wght@400;500;600&display=swap" media="print" onload="this.media=\'all\'">')
+# Everything is served from this computer: no web fonts or other outside requests.
+HEAD = ('<meta name="theme-color" content="#e4a11b">'
+        '<meta name="mobile-web-app-capable" content="yes">'
+        '<meta name="apple-mobile-web-app-title" content="Spasht">'
+        '<link rel="apple-touch-icon" href="/icons/icon-192.png">'
+        '<script src="/pwa.js" defer></script>')
 
 
 # Load the speech models in the background so the page opens instantly.
@@ -61,10 +67,20 @@ USING_WISPR = config.ASR_ENGINE == "wispr"
 
 
 def _warm():
+    steps = [asr.load,  # local Whisper is always loaded: it is the fallback
+             lambda: tts.load_quick_engine(DEFAULT), voice_clone._vc]
     if USING_WISPR:
-        asr_wispr.warm_up()  # Wispr recommends warming before dictation
-    asr.load()  # local Whisper is always loaded: it is the fallback
-    voice_clone._vc()
+        steps.insert(0, asr_wispr.warm_up)  # Wispr recommends warming before dictation
+    for step in steps:
+        try:
+            step()
+        except Exception:  # e.g. offline on first run: the conversion retries and tells the user
+            log.exception("Getting ready failed; it will be tried again when needed.")
+
+
+def _sweep_forever(stop: threading.Event):
+    while not stop.wait(60):
+        workspace.sweep()
 
 
 def engine_chip() -> str:
@@ -72,7 +88,7 @@ def engine_chip() -> str:
         return '<span class="sp-chip on">Voice-to-text: Wispr Flow</span>'
     if USING_WISPR:
         return '<span class="sp-chip warn">Wispr Flow selected but WISPR_API_KEY is missing · using Whisper</span>'
-    return '<span class="sp-chip">Voice-to-text: Whisper (on this Mac)</span>'
+    return '<span class="sp-chip">Voice-to-text: Whisper (on this computer)</span>'
 
 
 _warm_thread = threading.Thread(target=_warm, daemon=True)
@@ -90,7 +106,7 @@ def convert(audio, fast, slow):
     updates = [gr.update(visible=False, value=None) for _ in SLOTS]
     heard_by = "Wispr Flow" if USING_WISPR and asr_wispr.configured() else "Whisper"
     yield f"Turning your speech into text with {heard_by}…", *updates
-    note, n = None, 0
+    note, n, failed = None, 0, []
     try:
         for aid, name, out, extra in convert_many(audio, picked):
             if aid is None:  # first item: which engine actually did speech-to-text
@@ -99,11 +115,17 @@ def convert(audio, fast, slow):
                 yield f"Heard by {heard_by}. 0 of {len(picked)} accents ready…" + (f"  \n⚠️ {note}" if note else ""), *updates
                 continue
             n += 1
-            i = next(k for k, a in enumerate(SLOTS) if a.id == aid)
-            updates[i] = gr.update(visible=True, value=out, label=name)
-            status = (f"{n} of {len(picked)} ready. Working on the next one…" if n < len(picked)
-                      else f"Done. {len(picked)} accent{'s' if len(picked) > 1 else ''} ready, all in your voice. "
+            if out is None:
+                failed.append(f"{name}: {extra}")
+            else:
+                i = next(k for k, a in enumerate(SLOTS) if a.id == aid)
+                updates[i] = gr.update(visible=True, value=out, label=name)
+            ready = n - len(failed)
+            status = (f"{ready} of {len(picked)} ready. Working on the next one…" if n < len(picked)
+                      else f"Done. {ready} of {len(picked)} accent{'s' if len(picked) > 1 else ''} ready. "
                            f"Speech-to-text by {heard_by}.")
+            for problem in failed:
+                status += f"  \n⚠️ {problem}"
             if note:
                 status += f"  \n⚠️ {note}"
             yield status, *updates
@@ -111,10 +133,14 @@ def convert(audio, fast, slow):
         raise gr.Error(str(e))
 
 
-with gr.Blocks(title="Spasht") as demo:
+# Gradio copies recordings and results into its own cache; delete those on the same schedule as ours.
+_KEEP = max(60, int(config.KEEP_MINUTES * 60))
+
+with gr.Blocks(title="Spasht", delete_cache=(60, _KEEP)) as demo:
     gr.HTML("""<div class="sp-head"><div class="sp-word">Spasht</div>
 <div class="sp-tag">Record your voice once. Hear yourself in any accent you pick, still sounding like you.</div>
-<div class="sp-chips">""" + engine_chip() + "</div></div>")
+<div class="sp-chips">""" + engine_chip() +
+            '<button id="sp-install" class="sp-install" type="button" hidden>Install app</button></div></div>')
 
     with gr.Column(elem_classes="sp-card"):
         gr.HTML('<div class="sp-step"><b>1</b><h2>Record your voice</h2></div>')
@@ -122,10 +148,10 @@ with gr.Blocks(title="Spasht") as demo:
 
     with gr.Column(elem_classes="sp-card"):
         gr.HTML('<div class="sp-step"><b>2</b><h2>Pick the accents you want</h2></div>')
-        fast = gr.CheckboxGroup(FAST, value=DEFAULT, label="Quick accents", info="Each takes about as long as your recording")
+        fast = gr.CheckboxGroup(FAST, value=DEFAULT, label="Quick accents", info="The fastest option")
         with gr.Accordion(f"More accents ({len(SLOW)})", open=False):
             slow = gr.CheckboxGroup(SLOW, value=[], show_label=False,
-                                    info="Copied from real speakers. Slower: several minutes each for a 30-second recording.")
+                                    info="Copied from real speakers. Slower, and the first use downloads about 3 GB.")
 
     go = gr.Button("Convert my voice", variant="primary", elem_classes="sp-go")
     status = gr.Markdown("", elem_classes="sp-status")
@@ -136,10 +162,26 @@ with gr.Blocks(title="Spasht") as demo:
             players = [gr.Audio(label=a.name, type="filepath", interactive=False, visible=False,
                                 elem_classes="sp-out") for a in SLOTS]
 
-    go.click(convert, [audio, fast, slow], [status, *players])
+    # One conversion at a time: the models share one GPU. A few more may wait; the rest are told to try later.
+    go.click(convert, [audio, fast, slow], [status, *players], concurrency_limit=1, api_visibility="private")
+
+demo.queue(max_size=8, default_concurrency_limit=1)
 
 
 if __name__ == "__main__":
+    from spasht import server
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    try:
+        settings = server.Settings.from_env()
+    except server.ConfigError as e:
+        sys.exit(f"Spasht did not start: {e}")
+    stop = threading.Event()
     _warm_thread.start()
-    demo.launch(server_port=int(os.getenv("SPASHT_PORT", "7860")), theme=THEME,
-                css_paths=[HERE / "ui" / "style.css"], head=HEAD, footer_links=[])
+    threading.Thread(target=_sweep_forever, args=(stop,), daemon=True).start()
+    app = server.build(demo, settings, theme=THEME, css_paths=[HERE / "ui" / "style.css"], head=HEAD)
+    print(f"\n  Spasht is starting at {settings.url}\n", flush=True)
+    try:
+        server.run(app, settings)
+    finally:
+        stop.set()
