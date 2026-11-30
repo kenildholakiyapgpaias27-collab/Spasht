@@ -89,13 +89,18 @@ def engine_chip() -> str:
 _warm_thread = threading.Thread(target=_warm, daemon=True)
 
 
-def _data_uri(path: Path) -> str:
-    import base64
-    return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode()
-
-
-_LOGO = _data_uri(HERE / "ui" / "logo.png")             # deep-teal lettering, for light mode
-_LOGO_DARK = _data_uri(HERE / "ui" / "logo-dark.png")   # light lettering, for dark mode
+# Logo "global voice": your voice (saffron bar) at the centre of the globe. Inline SVG so its colours
+# follow the theme variables in ui/style.css (deep teal on light, light lettering on dark).
+_LOGO_SVG = """<svg class="sp-logo-svg" viewBox="0 0 250 70" role="img" aria-label="Spasht">
+ <circle cx="35" cy="35" r="27" fill="none" class="lg-ring" stroke-width="4"/>
+ <path d="M8 35 Q35 22 62 35 M8 35 Q35 48 62 35" fill="none" class="lg-ring" stroke-width="2.5" stroke-opacity="0.45"/>
+ <g stroke-linecap="round" stroke-width="5">
+  <line x1="25" y1="29" x2="25" y2="41" class="lg-ink"/>
+  <line x1="35" y1="20" x2="35" y2="50" class="lg-gold"/>
+  <line x1="45" y1="29" x2="45" y2="41" class="lg-ink"/>
+ </g>
+ <text x="74" y="48" class="lg-word">Spasht</text>
+</svg>"""
 
 
 def _bars(n: int, seed: float) -> str:
@@ -111,7 +116,7 @@ def _bars(n: int, seed: float) -> str:
 # Hero: the hook on the left, the accent flow (Indian accent -> mic -> international accent) on the right.
 HERO = f"""<div class="sp-hero">
  <div class="sp-hero-text">
-  <h1 class="sp-logo"><img class="sp-logo-light" src="{_LOGO}" alt="Spasht"><img class="sp-logo-dark" src="{_LOGO_DARK}" alt="Spasht"></h1>
+  <h1 class="sp-logo">{_LOGO_SVG}</h1>
   <h2 class="sp-hook"><span>Your English.</span><span>Your Voice.</span><span class="gold">A Global Accent.</span></h2>
   <p class="sp-lede">Transform your Indian English accent into a natural-sounding international accent in real time.</p>
   <p class="sp-lede">Speak confidently in global conversations while keeping your original voice and personality.</p>
@@ -197,4 +202,4 @@ if __name__ == "__main__":
     _warm_thread.start()
     demo.launch(server_port=int(os.getenv("SPASHT_PORT", "7860")), theme=THEME,
                 css_paths=[HERE / "ui" / "style.css"], head=HEAD, footer_links=[],
-                favicon_path=str(HERE / "ui" / "favicon.png"))
+                favicon_path=str(HERE / "ui" / "favicon.svg"))
