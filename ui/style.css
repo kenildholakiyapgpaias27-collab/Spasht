@@ -96,8 +96,8 @@ footer { display: none !important; }
 
 /* logo "global voice" (inline SVG, colours from the theme) */
 .sp-logo { margin: 0; line-height: 0; }
-.sp-logo-svg { height: clamp(48px, 5.2vw, 66px); width: auto; max-width: 100%; display: block; overflow: visible; }
+.sp-logo-svg { height: clamp(58px, 6.2vw, 80px); width: auto; max-width: 100%; display: block; overflow: visible; }
 .sp-logo-svg .lg-ring { stroke: var(--sp-peacock); }
 .sp-logo-svg .lg-ink { stroke: var(--sp-ink); }
 .sp-logo-svg .lg-gold { stroke: var(--sp-saffron); }
-.sp-logo-svg .lg-word { fill: var(--sp-ink); font-family: var(--sp-display); font-weight: 800; font-size: 40px; letter-spacing: -1.2px; }
+.sp-logo-svg .lg-word { fill: var(--sp-ink); font-family: var(--sp-display); font-weight: 800; font-size: 46px; letter-spacing: -1.4px; }

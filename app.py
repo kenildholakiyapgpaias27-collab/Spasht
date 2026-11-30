@@ -89,17 +89,16 @@ def engine_chip() -> str:
 _warm_thread = threading.Thread(target=_warm, daemon=True)
 
 
-# Logo "global voice": your voice (saffron bar) at the centre of the globe. Inline SVG so its colours
+# Logo "global voice": three sound bars (your voice in saffron) inside a globe ring. Inline SVG so its colours
 # follow the theme variables in ui/style.css (deep teal on light, light lettering on dark).
-_LOGO_SVG = """<svg class="sp-logo-svg" viewBox="0 0 250 70" role="img" aria-label="Spasht">
- <circle cx="35" cy="35" r="27" fill="none" class="lg-ring" stroke-width="4"/>
- <path d="M8 35 Q35 22 62 35 M8 35 Q35 48 62 35" fill="none" class="lg-ring" stroke-width="2.5" stroke-opacity="0.45"/>
- <g stroke-linecap="round" stroke-width="5">
-  <line x1="25" y1="29" x2="25" y2="41" class="lg-ink"/>
-  <line x1="35" y1="20" x2="35" y2="50" class="lg-gold"/>
-  <line x1="45" y1="29" x2="45" y2="41" class="lg-ink"/>
+_LOGO_SVG = """<svg class="sp-logo-svg" viewBox="0 0 268 76" role="img" aria-label="Spasht">
+ <circle cx="38" cy="38" r="33" fill="none" class="lg-ring" stroke-width="3.5"/>
+ <g stroke-linecap="round" stroke-width="8">
+  <line x1="24" y1="29" x2="24" y2="47" class="lg-ink"/>
+  <line x1="38" y1="16" x2="38" y2="60" class="lg-gold"/>
+  <line x1="52" y1="29" x2="52" y2="47" class="lg-ink"/>
  </g>
- <text x="74" y="48" class="lg-word">Spasht</text>
+ <text x="86" y="52" class="lg-word">Spasht</text>
 </svg>"""
 
 
