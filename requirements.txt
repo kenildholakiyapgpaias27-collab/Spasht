@@ -1,9 +1,7 @@
-# Windows, macOS (Apple silicon) and Linux. Start with `python run.py`, which also picks the right PyTorch build.
+# Python 3.10, macOS on Apple Silicon (tested). Versions are the ones Spasht was built and tested with.
 gradio==6.8.0
 faster-whisper==1.2.1
-av>=14,<18          # newer versions have no build for macOS 13
 chatterbox-tts==0.1.7
-piper-tts==1.8.0
 torch==2.6.0
 torchaudio==2.6.0
 transformers==5.2.0
@@ -12,8 +10,6 @@ librosa==0.11.0
 soundfile==0.14.0
 numpy==1.26.4
 requests==2.34.2
-# The audio watermarker needs pkg_resources, which newer setuptools no longer includes.
-setuptools<81
 
 # development: benchmarks and tests
 jiwer==4.0.0

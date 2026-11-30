@@ -106,7 +106,7 @@ def build_clip(rows: list[dict]) -> tuple[np.ndarray, dict] | None:
 
 def main() -> None:
     OUT.mkdir(exist_ok=True)
-    bank = json.loads((OUT / "bank.json").read_text(encoding="utf-8")) if (OUT / "bank.json").exists() else {}
+    bank = json.loads((OUT / "bank.json").read_text()) if (OUT / "bank.json").exists() else {}
     for label, (slug, name, region) in ACCENTS.items():
         if slug in bank and (OUT / f"{slug}.wav").exists():
             print(f"have   {name}"); continue
@@ -124,7 +124,7 @@ def main() -> None:
         sf.write(OUT / f"{slug}.wav", clip, SR)
         bank[slug] = {"name": name, "region": region, "edacc_label": label, **meta,
                       "source": "EDACC (Edinburgh International Accents of English Corpus), CC BY-SA 4.0"}
-        (OUT / "bank.json").write_text(json.dumps(bank, indent=2, ensure_ascii=False), encoding="utf-8")
+        (OUT / "bank.json").write_text(json.dumps(bank, indent=2, ensure_ascii=False))
         print(f"saved  {name:28s} {meta['seconds']:4.1f}s  {meta['raw_accent']}", flush=True)
 
 

@@ -5,16 +5,11 @@
 
 Every UI or integration (Gradio app, CLI, later Zoom/Meet) calls `convert()`.
 """
-import logging
 import time
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from enum import Enum
 
-from spasht import (accents, asr, audio, config, glossary as gloss, meaning_lock, models, tts, verify, voice_clone,
-                    workspace)
-
-log = logging.getLogger("spasht.pipeline")
+from spasht import accents, asr, config, glossary as gloss, meaning_lock, tts, verify, voice_clone
 
 
 class VoiceSource(str, Enum):
@@ -118,45 +113,23 @@ def convert_many(audio_path: str, accent_ids: list[str], clone_voice: bool = Tru
     """Transcribe once, then yield (accent_id, accent_name, output_wav, text) for each accent as it finishes.
 
     The first item is (None, engine_used, None, fallback_note) so callers can show who did speech-to-text.
-    If an accent fails, its item is (accent_id, accent_name, None, reason) and the others still run.
 
     The simple app's path: no glossary, no verification pass, so results arrive as fast as possible.
-    The speaker is analysed once, while the words are being transcribed.
     """
     if not audio_path:
         raise PipelineError("Record your voice first.")
     if not accent_ids:
         raise PipelineError("Pick at least one accent.")
-    try:
-        chosen = [accents.get(aid) for aid in dict.fromkeys(accent_ids)]
-    except KeyError as e:
-        raise PipelineError(str(e.args[0])) from e
-    try:
-        clean = audio.prepare(audio_path)
-    except audio.AudioError as e:
-        raise PipelineError(str(e)) from e
-
-    pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="spasht-voice")
-    try:
-        voice = pool.submit(voice_clone.prepare_voice, clean.voice_path) if clone_voice else None
-        text, engine, note = asr.transcribe_ex(clean.path)
-        if not text:
-            raise PipelineError("No speech detected. Try recording again, a little closer to the microphone.")
-        yield None, engine, None, note  # first item: which speech-to-text engine heard the recording
-        for accent in chosen:
-            stock = None
-            try:
-                stock = tts.synthesize(text, accent=accent.id, gender=clean.stock_voice)
-                out = voice_clone.clone(stock, voice.result()) if voice else stock
-            except (RuntimeError, ValueError, OSError) as e:
-                log.exception("Accent %s failed", accent.id)
-                reason = str(e) if isinstance(e, models.ModelUnavailable) else "This accent could not be made."
-                yield accent.id, accent.name, None, reason
-                continue
-            finally:
-                if voice:
-                    workspace.remove(stock)
-            yield accent.id, accent.name, out, text
-    finally:
-        pool.shutdown(wait=True, cancel_futures=True)
-        workspace.remove(clean.path, clean.voice_path)
+    text, engine, note = asr.transcribe_ex(audio_path)
+    if not text:
+        raise PipelineError("No speech detected. Try recording again, a little closer to the microphone.")
+    yield None, engine, None, note  # first item: which speech-to-text engine heard the recording
+    for aid in accent_ids:
+        accent = accents.get(aid)
+        try:
+            out = tts.synthesize(text, accent=aid)
+        except (RuntimeError, ValueError) as e:
+            raise PipelineError(str(e))
+        if clone_voice:
+            out = voice_clone.clone(out, audio_path)
+        yield aid, accent.name, out, text

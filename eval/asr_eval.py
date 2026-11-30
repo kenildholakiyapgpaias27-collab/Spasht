@@ -131,7 +131,7 @@ def benchmark(models: list[str], set_name: str, correct: bool = False, verbose: 
             for x in misses:
                 print("    miss", x)
     RESULTS.mkdir(exist_ok=True)
-    (RESULTS / f"{set_name}.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
+    (RESULTS / f"{set_name}.json").write_text(json.dumps(out, indent=2))
     return out
 
 
