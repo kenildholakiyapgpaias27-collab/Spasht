@@ -75,7 +75,7 @@ def _usage_file() -> Path:
 
 def minutes_used_today() -> float:
     try:
-        d = json.loads(_usage_file().read_text())
+        d = json.loads(_usage_file().read_text(encoding="utf-8"))
         return float(d.get(date.today().isoformat(), 0.0))
     except (OSError, ValueError):
         return 0.0
@@ -84,13 +84,13 @@ def minutes_used_today() -> float:
 def _record_usage(seconds: float) -> None:
     path = _usage_file()
     try:
-        d = json.loads(path.read_text()) if path.exists() else {}
+        d = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     except ValueError:
         d = {}
     today = date.today().isoformat()
     d = {today: round(float(d.get(today, 0.0)) + seconds / 60, 3)}  # keep only today
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(d))
+    path.write_text(json.dumps(d), encoding="utf-8")
 
 
 # ---------- API calls ----------

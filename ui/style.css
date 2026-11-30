@@ -101,3 +101,9 @@ footer { display: none !important; }
 .sp-logo-svg .lg-ink { stroke: var(--sp-ink); }
 .sp-logo-svg .lg-gold { stroke: var(--sp-saffron); }
 .sp-logo-svg .lg-word { fill: var(--sp-ink); font-family: var(--sp-display); font-weight: 800; font-size: 46px; letter-spacing: -1.4px; }
+
+.sp-install { font: inherit; font-size: 13px; font-weight: 600; padding: 6px 14px; border-radius: 999px; border: 0; cursor: pointer;
+  background: var(--sp-ink); color: var(--sp-paper); }
+.sp-install[hidden] { display: none; }
+.sp-install:focus-visible { outline: 3px solid var(--sp-saffron); outline-offset: 2px; }
+@media (display-mode: standalone) { .sp-install { display: none; } }
