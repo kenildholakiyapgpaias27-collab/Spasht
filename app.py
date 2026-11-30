@@ -78,14 +78,6 @@ def _warm():
     voice_clone._vc()
 
 
-def engine_chip() -> str:
-    if USING_WISPR and asr_wispr.configured():
-        return '<span class="sp-chip on">Voice-to-text: Wispr Flow</span>'
-    if USING_WISPR:
-        return '<span class="sp-chip warn">Wispr Flow selected but WISPR_API_KEY is missing · using Whisper</span>'
-    return '<span class="sp-chip">Voice-to-text: Whisper (on this Mac)</span>'
-
-
 _warm_thread = threading.Thread(target=_warm, daemon=True)
 
 
@@ -119,7 +111,6 @@ HERO = f"""<div class="sp-hero">
   <h2 class="sp-hook"><span>Your English.</span><span>Your Voice.</span><span class="gold">A Global Accent.</span></h2>
   <p class="sp-lede">Transform your Indian English accent into a natural-sounding international accent in real time.</p>
   <p class="sp-lede">Speak confidently in global conversations while keeping your original voice and personality.</p>
-  <div class="sp-chips">{{chip}}</div>
  </div>
  <div class="sp-stage" aria-hidden="true">
   <div class="sp-globe"></div>
@@ -172,7 +163,7 @@ def convert(audio, fast, slow):
 
 
 with gr.Blocks(title="Spasht") as demo:
-    gr.HTML(HERO.replace("{chip}", engine_chip()))
+    gr.HTML(HERO)
 
     with gr.Column(elem_classes="sp-card"):
         gr.HTML('<div class="sp-step"><b>1</b><h2>Record your voice</h2></div>')
