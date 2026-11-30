@@ -89,6 +89,15 @@ def engine_chip() -> str:
 _warm_thread = threading.Thread(target=_warm, daemon=True)
 
 
+def _data_uri(path: Path) -> str:
+    import base64
+    return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode()
+
+
+_LOGO = _data_uri(HERE / "ui" / "logo.png")             # deep-teal lettering, for light mode
+_LOGO_DARK = _data_uri(HERE / "ui" / "logo-dark.png")   # light lettering, for dark mode
+
+
 def _bars(n: int, seed: float) -> str:
     import math
     out = []
@@ -102,8 +111,8 @@ def _bars(n: int, seed: float) -> str:
 # Hero: the hook on the left, the accent flow (Indian accent -> mic -> international accent) on the right.
 HERO = f"""<div class="sp-hero">
  <div class="sp-hero-text">
-  <div class="sp-word">Spasht</div>
-  <h1 class="sp-hook"><span>Your English.</span><span>Your Voice.</span><span class="gold">A Global Accent.</span></h1>
+  <h1 class="sp-logo"><img class="sp-logo-light" src="{_LOGO}" alt="Spasht"><img class="sp-logo-dark" src="{_LOGO_DARK}" alt="Spasht"></h1>
+  <h2 class="sp-hook"><span>Your English.</span><span>Your Voice.</span><span class="gold">A Global Accent.</span></h2>
   <p class="sp-lede">Transform your Indian English accent into a natural-sounding international accent in real time.</p>
   <p class="sp-lede">Speak confidently in global conversations while keeping your original voice and personality.</p>
   <div class="sp-chips">{{chip}}</div>
@@ -187,4 +196,5 @@ with gr.Blocks(title="Spasht") as demo:
 if __name__ == "__main__":
     _warm_thread.start()
     demo.launch(server_port=int(os.getenv("SPASHT_PORT", "7860")), theme=THEME,
-                css_paths=[HERE / "ui" / "style.css"], head=HEAD, footer_links=[])
+                css_paths=[HERE / "ui" / "style.css"], head=HEAD, footer_links=[],
+                favicon_path=str(HERE / "ui" / "favicon.png"))
