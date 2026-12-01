@@ -76,10 +76,19 @@ function showAccents(data) {
   updateButton();
 }
 
-const picked = () => [...document.querySelectorAll(".chip input:checked")].map((b) => b.value);
+const picked = () => [...document.querySelectorAll("#quick input:checked, #more input:checked")].map((b) => b.value);
 
 function updateButton() {
   $("go").disabled = !(state.ready && state.wav && picked().length && !state.busy && !state.recorder);
+  // Say why the button is grey, instead of leaving people guessing.
+  if (state.busy || state.recorder) return;
+  const why = !state.ready ? (state.wav ? "Your recording is ready. Converting starts as soon as the Spasht server is reachable (see the line under the title)." : "")
+            : !state.wav ? "Record your voice or upload a file first."
+            : !picked().length ? "Tick at least one accent." : "";
+  if (why || $("status").dataset.hint) {
+    status(why);
+    $("status").dataset.hint = why ? "1" : "";
+  }
 }
 
 // ---------- recording ----------
