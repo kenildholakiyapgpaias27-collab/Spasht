@@ -2,9 +2,11 @@
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from spasht import config
-from spasht.security import ConfigError, Policy, SecurityMiddleware, check_exposure, is_loopback, password_checker
+from spasht.security import (ConfigError, Policy, SecurityMiddleware, check_exposure, is_loopback, normalize_origin,
+                             password_checker)
 
 __all__ = ["ConfigError", "Settings", "build", "run"]
 
@@ -45,6 +47,7 @@ class Settings:
     key: str = ""
     behind_proxy: bool = False
     extra_hosts: frozenset[str] = frozenset()
+    cors_origins: frozenset[str] = frozenset()  # websites allowed to call /api/ (the Vercel front end)
 
     @classmethod
     def from_env(cls, env=os.environ) -> "Settings":
@@ -58,7 +61,8 @@ class Settings:
         s = cls(host=get("HOST", "127.0.0.1"), port=port, username=get("USERNAME"),
                 password=env.get("SPASHT_PASSWORD", ""), cert=get("SSL_CERT"), key=get("SSL_KEY"),
                 behind_proxy=_flag(get("BEHIND_PROXY")),
-                extra_hosts=frozenset(h.strip().lower() for h in get("ALLOWED_HOSTS").split(",") if h.strip()))
+                extra_hosts=frozenset(h.strip().lower() for h in get("ALLOWED_HOSTS").split(",") if h.strip()),
+                cors_origins=frozenset(o.strip() for o in get("CORS_ORIGINS").split(",") if o.strip()))
         s.validate()
         return s
 
@@ -71,6 +75,16 @@ class Settings:
             if not Path(path).is_file():
                 raise ConfigError(f"HTTPS file not found: {path}")
         check_exposure(self.host, self.username, self.password, bool(self.cert), self.behind_proxy)
+        origins = set()
+        for o in self.cors_origins:
+            clean = normalize_origin(o)
+            if not clean:
+                raise ConfigError(f"SPASHT_CORS_ORIGINS: '{o}' is not a web address like https://spasht.vercel.app "
+                                  "('*' is not allowed).")
+            if clean.startswith("http://") and not is_loopback(urlsplit(clean).hostname or ""):
+                raise ConfigError(f"SPASHT_CORS_ORIGINS: {o} must use https:// (http:// is only for localhost).")
+            origins.add(clean)
+        self.cors_origins = frozenset(origins)
         if "*" in self.extra_hosts:
             raise ConfigError("SPASHT_ALLOWED_HOSTS must list real host names; '*' would turn the check off.")
         if (self.host in {"0.0.0.0", "::"} or self.behind_proxy) and not self.extra_hosts:
@@ -93,7 +107,7 @@ class Settings:
         return f"{'https' if self.cert else 'http'}://{name}:{self.port}"
 
 
-def build(demo, settings: Settings, **look):
+def build(demo, settings: Settings, api=None, **look):
     """Put Gradio behind our own routes and protections. `look` is passed on: theme, css_paths, head."""
     import gradio as gr
     from fastapi import FastAPI
@@ -130,6 +144,9 @@ def build(demo, settings: Settings, **look):
     def health():
         return {"status": "ok"}
 
+    if api is not None:  # e.g. api.add_routes: the JSON API for the Vercel front end
+        api(app)
+
     auth = password_checker(settings.username, settings.password) if settings.password else None
     app = gr.mount_gradio_app(
         app, demo, path="/", server_name=settings.host, server_port=settings.port, footer_links=[],
@@ -138,7 +155,8 @@ def build(demo, settings: Settings, **look):
         app_kwargs={"docs_url": None, "redoc_url": None, "openapi_url": None}, **look)
 
     policy = Policy(allowed_hosts=settings.allowed_hosts, https=settings.https, behind_proxy=settings.behind_proxy,
-                    max_body=(config.MAX_UPLOAD_MB + 1) * 1024 * 1024)  # +1 MB for the form around the file
+                    max_body=(config.MAX_UPLOAD_MB + 1) * 1024 * 1024,  # +1 MB for the form around the file
+                    cors_origins=settings.cors_origins)
     return SecurityMiddleware(app, policy)
 
 

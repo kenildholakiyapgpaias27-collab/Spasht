@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Spasht: your voice, a global accent</title>
+  <meta name="description" content="Record your voice once. Hear yourself in British, American, Australian and more accents, still in your own voice.">
+  <meta name="theme-color" content="#0E7C86">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="config.js"></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main class="wrap">
+    <header class="hero">
+      <svg class="logo" viewBox="0 0 268 76" role="img" aria-label="Spasht">
+        <circle cx="38" cy="38" r="33" fill="none" class="lg-ring" stroke-width="3.5"/>
+        <g stroke-linecap="round" stroke-width="8">
+          <line x1="24" y1="29" x2="24" y2="47" class="lg-ink"/>
+          <line x1="38" y1="16" x2="38" y2="60" class="lg-gold"/>
+          <line x1="52" y1="29" x2="52" y2="47" class="lg-ink"/>
+        </g>
+        <text x="86" y="52" class="lg-word">Spasht</text>
+      </svg>
+      <h1 class="hook"><span>Your English.</span> <span>Your Voice.</span> <span class="gold">A Global Accent.</span></h1>
+      <p class="lede">Record yourself once and hear the same words in international accents, still in your own voice.</p>
+      <p id="server" class="server" role="status">Connecting to Spasht…</p>
+    </header>
+
+    <section class="card">
+      <div class="step"><b>1</b><h2>Record your voice</h2></div>
+      <div class="rec-row">
+        <button id="rec" class="rec" type="button" aria-pressed="false">
+          <span class="dot" aria-hidden="true"></span><span id="rec-label">Start recording</span>
+        </button>
+        <span id="timer" class="timer" aria-live="off">0:00</span>
+        <label class="upload">or upload a file<input id="file" type="file" accept="audio/*"></label>
+      </div>
+      <audio id="mine" controls hidden></audio>
+      <p class="hint">Speak a sentence or two (5–30 seconds) in a quiet room.</p>
+    </section>
+
+    <section class="card">
+      <div class="step"><b>2</b><h2>Pick the accents you want</h2></div>
+      <p class="group-label">Quick accents <span>The fastest option</span></p>
+      <div id="quick" class="chips"></div>
+      <details id="more-box">
+        <summary>More accents</summary>
+        <p class="hint">Copied from real speakers. Slower.</p>
+        <div id="more" class="chips"></div>
+      </details>
+    </section>
+
+    <button id="go" class="go" type="button" disabled>Convert my voice</button>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+
+    <section class="card" id="results-card" hidden>
+      <div class="step"><b>3</b><h2>Your voice in each accent</h2></div>
+      <div id="results" class="grid"></div>
+    </section>
+
+    <footer class="foot">Your recording is sent to the Spasht server only to make these clips, and deleted within 30 minutes.
+      Generated speech carries an inaudible AI watermark.</footer>
+  </main>
+</body>
+</html>

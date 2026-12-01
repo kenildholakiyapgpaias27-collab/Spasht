@@ -1,0 +1,5 @@
+# Vercel serves only the static front end in web/. The Python backend (app.py, spasht/, models) runs elsewhere:
+# see "Deploy on Vercel" in README.md.
+/*
+!/web
+!/vercel.json

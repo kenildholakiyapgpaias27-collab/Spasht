@@ -324,7 +324,9 @@ if __name__ == "__main__":
     stop = threading.Event()
     _warm_thread.start()
     threading.Thread(target=_sweep_forever, args=(stop,), daemon=True).start()
-    app = server.build(demo, settings, theme=THEME, css_paths=[HERE / "ui" / "style.css"], head=HEAD)
+    from spasht import api  # JSON API for the Vercel front end (web/); browsers may call it only from SPASHT_CORS_ORIGINS
+    app = server.build(demo, settings, api=lambda a: api.add_routes(a, is_ready=lambda: not _warm_thread.is_alive()),
+                       theme=THEME, css_paths=[HERE / "ui" / "style.css"], head=HEAD)
     print(f"\n  Spasht is starting at {settings.url}\n", flush=True)
     try:
         server.run(app, settings)

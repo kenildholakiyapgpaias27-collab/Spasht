@@ -52,7 +52,10 @@ LIMITS = {
     "/queue/join": (20, 60),   # conversions: expensive
     "/upload": (20, 60),
     "/login": (8, 60),         # slows password guessing
+    "/api/convert": (20, 60),
 }
+
+API_PREFIX = "/api/"   # the only paths other websites (SPASHT_CORS_ORIGINS) may call; see api.py
 
 
 class ConfigError(RuntimeError):
@@ -149,6 +152,26 @@ class Policy:
     max_body: int
     https: bool = False          # the browser reaches us over HTTPS (directly or through a proxy)
     behind_proxy: bool = False   # only then are X-Forwarded-* headers believed
+    cors_origins: frozenset[str] = frozenset()  # e.g. https://spasht.vercel.app: may call /api/ only
+
+
+def normalize_origin(value: str) -> str:
+    """'https://Spasht.vercel.app/' -> 'https://spasht.vercel.app' ('' if it is not a plain origin)."""
+    try:
+        parts = urlsplit(value.strip())
+        port = parts.port
+    except ValueError:
+        return ""
+    if parts.scheme not in ("http", "https") or not parts.hostname or parts.path not in ("", "/") \
+            or parts.query or parts.fragment or parts.username or parts.password:
+        return ""
+    return f"{parts.scheme}://{parts.hostname.lower()}" + (f":{port}" if port else "")
+
+
+def _cors_headers(origin: str) -> list:
+    return [(b"access-control-allow-origin", origin.encode()), (b"vary", b"Origin"),
+            (b"access-control-allow-methods", b"GET, POST, OPTIONS"),
+            (b"access-control-allow-headers", b"content-type"), (b"access-control-max-age", b"600")]
 
 
 class SecurityMiddleware:
@@ -162,7 +185,8 @@ class SecurityMiddleware:
             scope = {**scope, "headers": [(k, v) for k, v in scope["headers"]
                                           if not k.startswith(b"x-forwarded-") and k != b"forwarded"]}
         headers = {k.decode("latin-1"): v.decode("latin-1") for k, v in scope["headers"]}
-        refusal = self._refusal(scope, headers)
+        cors = self._cors_origin(scope, headers)
+        refusal = self._refusal(scope, headers, cors)
         if scope["type"] == "websocket":
             if refusal:
                 return await send({"type": "websocket.close", "code": 1008})
@@ -177,6 +201,9 @@ class SecurityMiddleware:
                 replaced = {k.encode() for k in HEADERS} | {b"server"}
                 raw = [(k, v) for k, v in message.get("headers", []) if k.lower() not in replaced]
                 raw += [(k.encode(), v.encode()) for k, v in HEADERS.items()]
+                if cors:
+                    raw = [(k, v) for k, v in raw if k.lower() != b"cross-origin-resource-policy"]
+                    raw += _cors_headers(cors) + [(b"cross-origin-resource-policy", b"cross-origin")]
                 if self.policy.https:
                     raw.append((b"strict-transport-security", b"max-age=31536000"))
                 message = {**message, "headers": raw}
@@ -184,6 +211,9 @@ class SecurityMiddleware:
 
         if refusal:
             return await self._reply(send_with_headers, *refusal)
+        if cors and scope.get("method") == "OPTIONS":  # the browser asking first whether it may send
+            await send_with_headers({"type": "http.response.start", "status": 204, "headers": []})
+            return await send_with_headers({"type": "http.response.body", "body": b""})
 
         received = 0
 
@@ -203,14 +233,21 @@ class SecurityMiddleware:
                 raise
             await self._reply(send_with_headers, 413, "Request is too large.")
 
-    def _refusal(self, scope, headers) -> tuple | None:
+    def _cors_origin(self, scope, headers) -> str:
+        """The calling website's origin if it is one we were told to trust and it calls the API; else ''."""
+        if scope["type"] != "http" or not scope["path"].startswith(API_PREFIX):
+            return ""
+        origin = normalize_origin(headers.get("origin", ""))
+        return origin if origin and origin in self.policy.cors_origins else ""
+
+    def _refusal(self, scope, headers, cors: str = "") -> tuple | None:
         """(status, message[, retry_after]) if the request must be refused."""
         host = headers.get("host", "")
         if _hostname(host) not in self.policy.allowed_hosts:
             return 400, "Unknown host name."
 
         method = scope.get("method", "GET")
-        if scope["type"] == "websocket" or method not in SAFE_METHODS:
+        if not cors and (scope["type"] == "websocket" or method not in SAFE_METHODS):
             if headers.get("sec-fetch-site") == "cross-site":
                 return 403, "Requests from other websites are not allowed."
             origin = headers.get("origin")

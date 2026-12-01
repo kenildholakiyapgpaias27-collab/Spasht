@@ -110,6 +110,51 @@ SPASHT_SSL_KEY=/path/to/key.pem
 If a proxy provides HTTPS, keep the default `SPASHT_HOST`, set `SPASHT_BEHIND_PROXY=1` instead of the two
 certificate settings, and make sure only the proxy can reach Spasht's port.
 
+## Deploy on Vercel
+
+Vercel can't run the speech models: it has no GPU, functions are capped at about 250 MB (PyTorch alone is bigger), and requests time out. So the work is split in two:
+
+- **Front end on Vercel:** the static page in `web/`. It records in the browser and shows the results.
+- **Backend anywhere that runs Docker:** the full app, with its JSON API (`/api/convert`) at the same address. A free Hugging Face Space is the easiest choice.
+
+**1. Backend on a Hugging Face Space**
+1. On huggingface.co: **New Space** → SDK **Docker** → **Blank**. Name it `spasht`.
+2. Upload this project's files to the Space, using **Files → Add file → Upload files** or `git push`. Don't upload `.env`, `outputs/`, `profile/` or `samples/`, and **keep the Space's own `README.md`**: its header (`sdk: docker`, add `app_port: 7860`) is the Space's settings, so don't replace it with this one. Hugging Face builds from the `Dockerfile`.
+3. Add the Space's **Settings → Variables and secrets** listed below.
+4. Wait for the build to finish. The first start downloads the models, which takes a few minutes.
+
+Secrets for step 3:
+
+| Name | Value |
+|---|---|
+| `SPASHT_ALLOWED_HOSTS` | the Space's own address, e.g. `yourname-spasht.hf.space` |
+| `SPASHT_CORS_ORIGINS` | your Vercel address, e.g. `https://spasht.vercel.app` (comma-separate several) |
+| `SPASHT_USERNAME`, `SPASHT_PASSWORD` | the login for the Space's own Gradio page (password 12+ characters) |
+
+The free Space hardware is CPU only. Quick accents take seconds, but converting into your own voice is much slower than on a Mac. For speed, pick a GPU in **Settings → Space hardware** (paid) and change `ARG TORCH=cpu` to `ARG TORCH=cu124` in the `Dockerfile`. The same `Dockerfile` also runs on Render, Railway or Fly.io.
+
+**2. Front end on Vercel**
+1. On vercel.com: **Add New → Project** → import this GitHub repo. Leave the settings as they are: `vercel.json` already says to serve only `web/`.
+2. Under **Environment Variables**, add `SPASHT_API_URL` = your backend address, e.g. `https://yourname-spasht.hf.space`.
+3. Click **Deploy**. If you later change the Vercel address, update `SPASHT_CORS_ORIGINS` on the backend to match.
+
+To try both halves on your own computer:
+
+```bash
+SPASHT_CORS_ORIGINS=http://localhost:5173 python app.py
+```
+
+```bash
+python -m http.server 5173 --directory web
+```
+
+Then open http://localhost:5173.
+
+Notes:
+- The API answers only the sites listed in `SPASHT_CORS_ORIGINS`. Browsers enforce this; scripts outside a browser can ignore it. The API has a rate limit, but treat it as a public demo.
+- A free Space sleeps when nobody uses it. The page shows "Waking up" and retries for up to 4 minutes.
+- Live mode (Google Meet) needs a microphone on the machine that runs Spasht, so it stays local-only.
+
 ## Using Wispr Flow for voice-to-text (optional)
 
 1. Get API access from Wispr (enterprise@wisprflow.ai), then create a key at https://platform.wisprflow.ai.
@@ -133,6 +178,9 @@ the status line says why. `WISPR_DAILY_MINUTES` (default 60) caps paid usage.
 | `spasht/asr.py`, `spasht/asr_wispr.py` | voice-to-text: Whisper, Wispr Flow, fallback |
 | `spasht/accents.py`, `spasht/tts.py` | accent catalog and speech engines |
 | `spasht/voice_clone.py` | voice conversion and voice-match score |
+| `spasht/api.py` | JSON API for the Vercel front end (`/api/accents`, `/api/convert`) |
+| `web/`, `vercel.json` | the static front end deployed on Vercel |
+| `Dockerfile` | the backend as a container (Hugging Face Space, Render, Railway, Fly.io) |
 | `spasht/cli.py` | command line, with glossary and a check that names and numbers survive |
 | `eval/` | Whisper and accent benchmarks, dataset fetchers |
 | `tests/` | `pytest` suite; CI runs it on Ubuntu, Windows and macOS, including real quick-accent speech |
