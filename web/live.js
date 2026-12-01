@@ -13,40 +13,83 @@
   const CAN_SHARE_TAB = !!navigator.mediaDevices?.getDisplayMedia;
 
   // ---------- phrase detector (a port of Segmenter in spasht/live.py) ----------
+  // The longer a phrase gets, the shorter the pause that ends it. Someone who doesn't pause is cut at the quietest
+  // moment in the last 1.5 s before maxPhrase, and the rest starts the next phrase, so nothing is lost.
   class Segmenter {
-    constructor(sr, { endSilence = 0.6, minSpeech = 0.45, maxPhrase = 12, preRoll = 0.3, minLevel = 0.006, calibrate = true } = {}) {
+    constructor(sr, { endSilence = 0.5, minSpeech = 0.3, maxPhrase = 4, preRoll = 0.3, minLevel = 0.006, calibrate = true } = {}) {
       this.frame = Math.round(sr * 0.03);
-      const fps = sr / this.frame;
-      Object.assign(this, { endFrames: Math.round(endSilence * fps), minFrames: Math.round(minSpeech * fps),
-        maxFrames: Math.round(maxPhrase * fps), pre: Math.round(preRoll * fps), minLevel, noise: minLevel,
-        calibrate: calibrate ? Math.round(0.45 * fps) : 0, buf: [], ring: [], speech: 0, quiet: 0, active: false });
+      const fps = this.fps = sr / this.frame;
+      const maxFrames = Math.floor(maxPhrase * fps);
+      Object.assign(this, { endFrames: Math.floor(endSilence * fps), minFrames: Math.floor(minSpeech * fps), maxFrames,
+        lookBack: Math.min(Math.floor(1.5 * fps), maxFrames >> 1), pre: Math.floor(preRoll * fps), minLevel, noise: minLevel,
+        calibrate: calibrate ? Math.floor(0.45 * fps) : 0, buf: [], levels: [], ring: [], speech: 0, quiet: 0,
+        active: false, continued: false, endedAgo: 0 });  // endedAgo: seconds since the last finished phrase's final speech
     }
+    isSpeech(rms) { return rms > Math.max(this.minLevel, this.noise * 3); }
     feed(frame) {  // returns a finished phrase (array of frames) or null
       let sum = 0;
       for (let i = 0; i < frame.length; i++) sum += frame[i] * frame[i];
       const rms = Math.sqrt(sum / frame.length + 1e-12);
       if (this.calibrate > 0) {
         this.calibrate--;
-        this.noise = this.noise > this.minLevel ? Math.max(this.noise, rms) : Math.max(rms, this.minLevel / 3);
+        const level = this.noise > this.minLevel ? Math.max(this.noise, rms) : Math.max(rms, this.minLevel / 3);
+        this.noise = Math.min(level, 0.02);  // if someone is already talking, don't mistake them for noise
         return null;
       }
-      const speech = rms > Math.max(this.minLevel, this.noise * 3);
+      const speech = this.isSpeech(rms);
       if (!speech) this.noise = 0.95 * this.noise + 0.05 * Math.max(rms, this.minLevel / 3);
       if (!this.active) {
         this.ring.push(frame);
         if (this.ring.length > this.pre) this.ring.shift();
-        if (speech) Object.assign(this, { active: true, buf: [...this.ring], speech: 1, quiet: 0 });
+        if (speech) {
+          Object.assign(this, { active: true, buf: [...this.ring], speech: 1, quiet: 0,
+            levels: [...new Array(Math.max(0, this.ring.length - 1)).fill(0), rms] });
+        }
         return null;
       }
       this.buf.push(frame);
+      this.levels.push(rms);
       if (speech) { this.speech++; this.quiet = 0; } else this.quiet++;
-      return this.quiet >= this.endFrames || this.buf.length >= this.maxFrames ? this.finish() : null;
+      if (this.quiet >= this.pauseNeeded()) return this.finish();
+      return this.buf.length >= this.maxFrames ? this.cut() : null;
+    }
+    pauseNeeded() {
+      const seconds = this.buf.length / this.fps;
+      return Math.max(4, Math.floor(this.endFrames / (seconds < 3 ? 1 : seconds < 4.5 ? 2 : 3)));
+    }
+    cut() {
+      const from = this.buf.length - this.lookBack, L = this.levels;
+      let at = from + 1, lowest = Infinity;
+      for (let i = from + 1; i < L.length - 1; i++) {  // average of 3 frames; the latest one wins a tie
+        const level = (L[i - 1] + L[i] + L[i + 1]) / 3;
+        if (level <= lowest) { lowest = level; at = i; }
+      }
+      const rest = this.buf.slice(at), levels = L.slice(at), quiet = this.quiet;
+      this.buf = this.buf.slice(0, at);
+      this.quiet = 0;
+      const phrase = this.finish();
+      Object.assign(this, { endedAgo: rest.length / this.fps, active: true, continued: true, buf: rest, levels,
+        speech: levels.filter((l) => this.isSpeech(l)).length, quiet: Math.min(quiet, rest.length) });
+      return phrase;
     }
     finish() {
-      const { buf, speech, quiet } = this;
-      Object.assign(this, { active: false, buf: [], ring: [], speech: 0, quiet: 0 });
-      if (speech < this.minFrames) return null;  // a cough or a click, not speech
-      return buf.slice(0, buf.length - Math.max(0, quiet - Math.round(this.endFrames / 4)));  // keep a short tail
+      const { buf, speech, quiet, continued } = this;
+      Object.assign(this, { active: false, continued: false, buf: [], levels: [], ring: [], speech: 0, quiet: 0,
+        endedAgo: quiet / this.fps });
+      if (speech < (continued ? 2 : this.minFrames)) return null;  // a cough or a click, unless it ends a cut phrase
+      return buf.slice(0, buf.length - Math.max(0, quiet - Math.floor(0.15 * this.fps)));  // keep a short tail
+    }
+  }
+
+  // How long a "data:audio/wav;base64,..." clip lasts, from its header
+  function wavSeconds(dataUrl) {
+    try {
+      const b64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
+      const head = Uint8Array.from(atob(b64.slice(0, 60)), (c) => c.charCodeAt(0));
+      const bytesPerSecond = new DataView(head.buffer).getUint32(28, true);
+      return bytesPerSecond ? Math.max(0, b64.length * 0.75 - 44) / bytesPerSecond : 0;
+    } catch (_) {
+      return 0;
     }
   }
 
@@ -70,11 +113,31 @@
     return new Blob([out], { type: "audio/wav" });
   }
 
+  // Chrome won't start a page's first sound while its tab is in the background, and by the time the first phrase
+  // is ready, people are looking at their meeting. So each Start button first plays a moment of silence, while this
+  // page is still in front. After that, Chrome lets the page play in the background.
+  async function unlockSound() {
+    const rate = 8000, n = rate * 0.3, v = new DataView(new ArrayBuffer(44 + n * 2));  // 0.3 s of silent 16-bit WAV
+    const text = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+    text(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); text(8, "WAVEfmt "); v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
+    v.setUint16(32, 2, true); v.setUint16(34, 16, true); text(36, "data"); v.setUint32(40, n * 2, true);
+    const url = URL.createObjectURL(new Blob([v], { type: "audio/wav" }));
+    const el = new Audio(url);
+    await new Promise((resolve) => {  // never hold up the Start button for long
+      const timer = setTimeout(resolve, 1500);
+      el.onended = el.onerror = () => { clearTimeout(timer); resolve(); };
+      el.play().catch(resolve);
+    });
+    URL.revokeObjectURL(url);
+  }
+
   // ---------- one live run: an audio stream in, converted phrases out ----------
   class Runner {
     constructor({ mode, statusId, logId, accent, ownVoice = () => false, sink = "", calibrate = true, onEnd = () => {} }) {
       Object.assign(this, { mode, statusId, logId, accent, ownVoice, sink, calibrate, onEnd,
-        running: false, queue: [], busy: false, playing: Promise.resolve(), history: [], session: crypto.randomUUID() });
+        running: false, queue: [], busy: false, ready: [], speaking: false, el: null, skipped: 0, history: [],
+        session: crypto.randomUUID() });
     }
     say(text, bad = false) {
       $(this.statusId).textContent = text;
@@ -83,6 +146,7 @@
     async start(stream) {
       this.stream = stream;
       this.ctx = new AudioContext();
+      await this.ctx.resume();
       const tap = "class Tap extends AudioWorkletProcessor{process(i){const c=i[0][0];if(c)this.port.postMessage(c.slice(0));return true}}registerProcessor('spasht-tap',Tap)";
       await this.ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([tap], { type: "text/javascript" })));
       const node = new AudioWorkletNode(this.ctx, "spasht-tap");
@@ -95,7 +159,7 @@
         let i = 0;
         for (; i + seg.frame <= joined.length; i += seg.frame) {
           const phrase = seg.feed(joined.slice(i, i + seg.frame));
-          if (phrase) this.enqueue(phrase, this.ctx.sampleRate);
+          if (phrase) this.enqueue(phrase, this.ctx.sampleRate, seg.endedAgo);
         }
         pending = joined.slice(i);
       };
@@ -107,25 +171,28 @@
     stop(why = "Stopped.") {
       this.running = false;
       this.queue = [];
+      this.ready = [];
+      this.el?.pause();  // be quiet at once
       this.stream?.getTracks().forEach((t) => t.stop());
       this.ctx?.close();
       this.stream = this.ctx = null;
       this.say(why);
       this.onEnd();
     }
-    enqueue(frames, rate) {
+    enqueue(frames, rate, endedAgo = 0) {
       const pcm = new Float32Array(frames.reduce((n, f) => n + f.length, 0));
       let o = 0;
       for (const f of frames) { pcm.set(f, o); o += f.length; }
-      this.queue.push({ pcm, rate, ended: performance.now() });
-      if (this.queue.length > 4) this.queue.shift();  // falling behind: drop the oldest rather than lag further
+      this.queue.push({ pcm, rate, ended: performance.now() - endedAgo * 1000 });
+      if (this.queue.length > 4) { this.queue.shift(); this.skipped++; }  // drop the oldest rather than lag further
       if (!this.busy) this.work();
     }
+    // Converting and playing run side by side: the next phrase is converted while this one plays.
     async work() {
       this.busy = true;
       while (this.running && this.queue.length) {
         const item = this.queue.shift();
-        this.say(`Converting a phrase${this.queue.length ? ` (${this.queue.length} more waiting)` : ""}…`);
+        this.say(`Converting a phrase${this.queue.length ? ` (${this.queue.length} more waiting)` : ""}…${this.warning()}`);
         try {
           const form = new FormData();
           form.append("audio", await toWav16k(item.pcm, item.rate), "phrase.wav");
@@ -133,27 +200,66 @@
           form.append("session", this.session);
           form.append("own_voice", this.ownVoice() ? "1" : "0");
           form.append("mode", this.mode);
-          const r = await fetch(API + "/api/live", { method: "POST", body: form });
+          const r = await fetch(API + "/api/live", { method: "POST", body: form, signal: AbortSignal.timeout(20000) });
           const body = await r.json().catch(() => ({}));
           if (!r.ok) throw new Error(body.detail || `The server said no (${r.status}).`);
           if (body.audio && this.running) {
-            let behind = 0;  // from the end of the phrase to when listeners start hearing it
-            this.playing = this.playing.then(() => { behind = (performance.now() - item.ended) / 1000; return this.play(body.audio); });
-            await this.playing;
-            this.log(body.text, behind);
-            if (this.running) this.say(`Listening… ${body.voice}.`);
-          } else if (this.running) this.say("Listening…");
+            this.ready.push({ audio: body.audio, text: body.text, ended: item.ended, seconds: wavSeconds(body.audio),
+              arrived: performance.now() });
+            this.speak();
+          }
+          if (this.running) this.say(`Listening…${body.voice ? ` ${body.voice}.` : ""}${this.warning()}`);
         } catch (e) {
-          if (this.running) this.say((e.message === "Failed to fetch" ? "Can't reach the Spasht server." : e.message) + " Still listening.", true);
+          const why = e.name === "TimeoutError" ? "The Spasht server took too long."
+            : e.message === "Failed to fetch" ? "Can't reach the Spasht server. Make sure it's running." : e.message;
+          if (this.running) this.say(why + " Still listening.", true);
         }
       }
       this.busy = false;
     }
-    async play(src) {
-      const el = new Audio();
+    warning() {
+      return this.skipped ? ` ⚠️ ${this.skipped} phrase${this.skipped > 1 ? "s" : ""} skipped to keep up.` : "";
+    }
+    async speak() {
+      if (this.speaking) return;
+      this.speaking = true;
+      while (this.running && this.ready.length) {
+        const item = this.ready.shift();
+        // Talk a little faster to catch up: count how long this phrase has waited, and what's queued behind it.
+        const waiting = (performance.now() - item.arrived) / 1000 + this.ready.reduce((n, r) => n + r.seconds, 0);
+        try {
+          await this.play(item.audio, waiting > 1.5 ? 1.25 : waiting > 0.5 ? 1.12 : 1,
+            () => this.log(item.text, (performance.now() - item.ended) / 1000));
+        } catch (e) {
+          if (this.running) {
+            this.say((e.message === "held back" ? "Your browser is holding back the sound. Open this Spasht tab for a moment."
+              : "The sound couldn't be played. Check the chosen output device.") + " Still listening.", true);
+          }
+        }
+      }
+      this.speaking = false;
+    }
+    async play(src, speed = 1, onStart = () => {}) {
+      const el = this.el = new Audio();
       if (this.sink && CAN_ROUTE) await el.setSinkId(this.sink);
+      if (!this.running) return;
+      el.preservesPitch = true;
       el.src = src;
-      await new Promise((resolve) => { el.onended = el.onerror = resolve; el.play().catch(resolve); });
+      el.playbackRate = speed;
+      let timer;
+      try {
+        await new Promise((resolve, reject) => {
+          timer = setTimeout(() => reject(new Error("held back")), 5000);  // never let one stuck sound block the rest
+          el.onended = el.onpause = resolve;  // paused by Stop
+          el.onerror = () => reject(new Error("playback failed"));
+          el.onplaying = () => { clearTimeout(timer); el.onplaying = null; onStart(); };
+          el.play().catch((e) => (this.running ? reject(e) : resolve()));
+        });
+      } finally {
+        clearTimeout(timer);
+        el.onplaying = null;
+        el.pause();  // a sound that was held back must not start later, over a newer phrase
+      }
     }
     log(text, delay) {
       this.history = [{ text, delay }, ...this.history].slice(0, 5);
@@ -236,6 +342,7 @@
     if (!out) return sayA("Press Find devices and choose your virtual microphone first.", true);
     if (!VIRTUAL.test($("live-out").selectedOptions[0]?.text || "") &&
         !confirm("The output you picked doesn't look like a virtual microphone, so Meet won't hear it. Start anyway?")) return;
+    await unlockSound();
     let stream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: {
@@ -265,6 +372,7 @@
   async function startHearing() {
     const say = (t, bad) => { $("hear-status").textContent = t; $("hear-status").className = "status" + (bad ? " bad" : ""); };
     if (!API) return say("This page isn't connected to a Spasht server yet.", true);
+    await unlockSound();  // well within the few seconds the browser gives a click to open the sharing window
     let stream;
     try {
       stream = await navigator.mediaDevices.getDisplayMedia({
@@ -298,5 +406,5 @@
   $("hear-start").addEventListener("click", startHearing);
   $("hear-stop").addEventListener("click", () => hearer?.stop());
   navigator.mediaDevices?.addEventListener?.("devicechange", () => { if (!speaker?.running && $("live-out").options.length) findDevices(); });
-  window.SpashtLive = { Segmenter, toWav16k, Runner, detectOS, showSetupFor };  // for testing in the browser console
+  window.SpashtLive = { Segmenter, toWav16k, wavSeconds, unlockSound, Runner, detectOS, showSetupFor };  // for testing in the browser console
 })();
