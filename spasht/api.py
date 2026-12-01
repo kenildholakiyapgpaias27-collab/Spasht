@@ -8,10 +8,12 @@
         {"type": "failed", "id": "au", "name": "Australian", "reason": "..."}
         {"type": "done", "ready": 1, "total": 2}
         {"type": "error", "message": "..."}      (instead of the above, if nothing could be made)
-    POST /api/live      multipart form: audio=<one phrase>, accent=uk, session=<random id>, own_voice=1
+    POST /api/live      multipart form: audio=<one phrase>, accent=uk, session=<random id>, own_voice=1, mode=speak
         -> {"text": "...", "audio": "data:audio/wav;base64,..." | null, "voice": "Your voice", "seconds": 1.4}
-        Live mode for Google Meet: the page cuts the microphone into phrases and plays each answer into a
-        virtual microphone. The server remembers each session's voice for a few minutes, like spasht/live.py.
+        Live mode for Google Meet. mode=speak: the page cuts your microphone into phrases and plays each answer
+        into a virtual microphone; the server remembers the session's voice for a few minutes, like live.py.
+        mode=listen: the phrases come from the Meet tab (other people), so the stock voice is picked per phrase
+        and nobody's voice is copied.
 
 Only the origins in SPASHT_CORS_ORIGINS may call it from a browser (see security.py). The conversion is the
 same one the Gradio page runs, so results match.
@@ -114,10 +116,12 @@ def add_routes(app, is_ready=lambda: True, convert_many=None, live_phrase_fn=Non
 
     @app.post("/api/live")
     def live(audio: UploadFile = File(...), accent: str = Form(...), session: str = Form(...),
-             own_voice: str = Form("0")):
+             own_voice: str = Form("0"), mode: str = Form("speak")):
         quick = {a.id for a in accents.all_accents() if a.engine == "system"}
         if accent not in quick:
             return JSONResponse({"detail": "Live mode works with the quick accents only."}, status_code=400)
+        if mode not in ("speak", "listen"):
+            return JSONResponse({"detail": "mode must be speak or listen."}, status_code=400)
         if not SESSION_ID.match(session):
             return JSONResponse({"detail": "Bad session id."}, status_code=400)
         path = workspace.new_path(".upload")
@@ -125,7 +129,8 @@ def add_routes(app, is_ready=lambda: True, convert_many=None, live_phrase_fn=Non
             while chunk := audio.file.read(1 << 20):
                 f.write(chunk)
         try:
-            return (live_phrase_fn or live_phrase)(path, accent, session, own_voice in ("1", "true", "on"))
+            return (live_phrase_fn or live_phrase)(path, accent, session, own_voice in ("1", "true", "on"),
+                                                   listen=mode == "listen")
         except Exception:
             log.exception("Live phrase failed")
             return JSONResponse({"detail": "That phrase could not be converted."}, status_code=500)
@@ -164,11 +169,13 @@ def _session(sid: str) -> dict:
         return s
 
 
-def live_phrase(path: str, accent_id: str, sid: str, own_voice: bool) -> dict:
-    """Convert one phrase for live mode: voice to text, accent voice, and (own-voice mode) the speaker's voice."""
+def live_phrase(path: str, accent_id: str, sid: str, own_voice: bool, listen: bool = False) -> dict:
+    """Convert one phrase for live mode: voice to text, accent voice, and (own-voice mode) the speaker's voice.
+    `listen`: the phrase is someone else in the meeting, so pick the stock voice for each phrase, never clone."""
     from spasht import asr, audio, config, tts, voice_clone
     started = time.monotonic()
-    s = _session(sid)
+    s = {"gender": None, "voice": None, "heard": 0.0} if listen else _session(sid)
+    own_voice = own_voice and not listen
     stock = out = None
     try:
         with _one_at_a_time:

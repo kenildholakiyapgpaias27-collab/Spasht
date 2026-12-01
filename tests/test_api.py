@@ -22,8 +22,8 @@ def fake_convert(path, picked):
             yield aid, aid.upper(), workspace.write_wav(np.zeros(160, dtype=np.float32), 16000), "text"
 
 
-def fake_live(path, accent, sid, own_voice):
-    return {"text": f"{accent} {sid} {own_voice}", "audio": "data:audio/wav;base64,x", "voice": "v", "seconds": 1.0}
+def fake_live(path, accent, sid, own_voice, listen=False):
+    return {"text": f"{accent} {sid} {own_voice}" + (" listen" if listen else ""), "audio": "data:audio/wav;base64,x", "voice": "v", "seconds": 1.0}
 
 
 @pytest.fixture()
@@ -121,9 +121,10 @@ def test_page_has_the_current_accent_list(tmp_path):
 
 
 # ---- live mode (Google Meet) ----
-def live_post(client, accent="uk", session="abcd1234-ef", own="1", origin=SITE):
+def live_post(client, accent="uk", session="abcd1234-ef", own="1", origin=SITE, mode="speak"):
     return client.post("/api/live", files={"audio": ("p.wav", b"RIFF")},
-                       data={"accent": accent, "session": session, "own_voice": own}, headers={"origin": origin})
+                       data={"accent": accent, "session": session, "own_voice": own, "mode": mode},
+                       headers={"origin": origin})
 
 
 def test_live_phrase_round_trip(client):
@@ -132,9 +133,14 @@ def test_live_phrase_round_trip(client):
     assert r.json()["text"] == "uk abcd1234-ef True"
 
 
-@pytest.mark.parametrize("kw", [{"accent": "french"}, {"accent": "klingon"}, {"session": "x"}, {"session": "../../etc"}])
+@pytest.mark.parametrize("kw", [{"accent": "french"}, {"accent": "klingon"}, {"session": "x"}, {"session": "../../etc"},
+                                {"mode": "spy"}])
 def test_live_rejects_bad_input(client, kw):
     assert live_post(client, **kw).status_code == 400
+
+
+def test_listen_mode_is_passed_on(client):
+    assert live_post(client, mode="listen").json()["text"].endswith("listen")
 
 
 def test_live_refuses_other_sites(client):
@@ -164,3 +170,16 @@ def test_live_silence_returns_nothing(monkeypatch):
     monkeypatch.setattr(audio, "prepare", lambda p: (_ for _ in ()).throw(audio.AudioError("quiet")))
     monkeypatch.setattr(asr, "transcribe", lambda p, *a, **k: "  ")
     assert api.live_phrase(workspace.new_path(), "uk", "sess-0003", False)["audio"] is None
+
+
+def test_listen_mode_never_copies_a_voice(monkeypatch):
+    from spasht import asr, audio, tts, voice_clone
+    voices = iter(["Female", "Male"])  # two different people in the meeting
+    monkeypatch.setattr(audio, "prepare", lambda p: audio.Clean(path=p, voice_path=p, seconds=5.0, stock_voice=next(voices)))
+    monkeypatch.setattr(asr, "transcribe", lambda p, *a, **k: "Hi.")
+    monkeypatch.setattr(tts, "synthesize", lambda text, accent, gender, **k:
+                        workspace.write_wav(np.zeros(160, dtype=np.float32), 16000))
+    monkeypatch.setattr(voice_clone, "prepare_voice", lambda p: pytest.fail("listen mode must not copy voices"))
+    a = api.live_phrase(workspace.new_path(), "uk", "meet-0001", True, listen=True)
+    b = api.live_phrase(workspace.new_path(), "uk", "meet-0001", True, listen=True)
+    assert (a["voice"], b["voice"]) == ("Stock female voice", "Stock male voice")

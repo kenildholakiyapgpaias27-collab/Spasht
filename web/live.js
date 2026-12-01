@@ -1,24 +1,25 @@
-// Live mode for Google Meet, in the browser: your mic -> phrases at pauses -> server (/api/live) ->
-// the reply is played into a virtual microphone (BlackHole, VB-Cable) that Meet uses as its mic.
-// Same phrase detector as spasht/live.py. Needs Chrome or Edge (HTMLMediaElement.setSinkId).
+// Live mode for Google Meet, in the browser (Chrome or Edge on macOS, Windows, Ubuntu). Two directions:
+//   A · speak: your mic -> phrases -> /api/live -> played into a virtual microphone that Meet uses as its mic
+//   B · hear:  the Meet tab's sound (tab sharing) -> phrases -> /api/live?mode=listen -> your headphones
+// Phrases are cut at pauses by the same detector as spasht/live.py.
 "use strict";
 
 (() => {
   const API = String(window.SPASHT_API_URL || "").replace(/\/+$/, "");
   const $ = (id) => document.getElementById(id);
-  const VIRTUAL = /blackhole|vb-?cable|cable (input|output)|virtual|loopback|soundflower|null sink|pipewire/i;
+  // BlackHole (macOS), VB-Cable (Windows), our PulseAudio/PipeWire devices (Ubuntu), and other common ones
+  const VIRTUAL = /blackhole|vb-?cable|cable (input|output)|virtual|loopback|soundflower|spasht|null sink|monitor of/i;
   const CAN_ROUTE = "setSinkId" in HTMLMediaElement.prototype;
-  const live = { running: false, stream: null, ctx: null, queue: [], busy: false, playing: Promise.resolve(),
-                 session: null, history: [] };
+  const CAN_SHARE_TAB = !!navigator.mediaDevices?.getDisplayMedia;
 
   // ---------- phrase detector (a port of Segmenter in spasht/live.py) ----------
   class Segmenter {
-    constructor(sr, { endSilence = 0.6, minSpeech = 0.45, maxPhrase = 12, preRoll = 0.3, minLevel = 0.006 } = {}) {
+    constructor(sr, { endSilence = 0.6, minSpeech = 0.45, maxPhrase = 12, preRoll = 0.3, minLevel = 0.006, calibrate = true } = {}) {
       this.frame = Math.round(sr * 0.03);
       const fps = sr / this.frame;
       Object.assign(this, { endFrames: Math.round(endSilence * fps), minFrames: Math.round(minSpeech * fps),
         maxFrames: Math.round(maxPhrase * fps), pre: Math.round(preRoll * fps), minLevel, noise: minLevel,
-        calibrate: Math.round(0.45 * fps), buf: [], ring: [], speech: 0, quiet: 0, active: false });
+        calibrate: calibrate ? Math.round(0.45 * fps) : 0, buf: [], ring: [], speech: 0, quiet: 0, active: false });
     }
     feed(frame) {  // returns a finished phrase (array of frames) or null
       let sum = 0;
@@ -49,165 +50,7 @@
     }
   }
 
-  // ---------- devices ----------
-  async function findDevices() {
-    try {  // device names are only shown after the browser has been allowed to use the microphone
-      const s = await navigator.mediaDevices.getUserMedia({ audio: true });
-      s.getTracks().forEach((t) => t.stop());
-    } catch (_) {
-      return say("Allow microphone access in the browser so Spasht can list your devices.", true);
-    }
-    const all = await navigator.mediaDevices.enumerateDevices();
-    const fill = (select, kind, prefer) => {
-      const list = all.filter((d) => d.kind === kind && d.deviceId !== "communications");
-      const keep = select.value;
-      select.replaceChildren(...list.map((d) => new Option(d.label || "Unnamed device", d.deviceId)));
-      const pick = list.find((d) => d.deviceId === keep) || list.find(prefer) || null;
-      if (pick) select.value = pick.deviceId;
-      return list;
-    };
-    fill($("live-in"), "audioinput", (d) => d.deviceId === "default" && !VIRTUAL.test(d.label)) ;
-    if (VIRTUAL.test($("live-in").selectedOptions[0]?.text || "")) {  // never listen to the virtual mic itself
-      const real = [...$("live-in").options].find((o) => !VIRTUAL.test(o.text));
-      if (real) $("live-in").value = real.value;
-    }
-    const outs = fill($("live-out"), "audiooutput", (d) => VIRTUAL.test(d.label));
-    const virtual = outs.some((d) => VIRTUAL.test(d.label));
-    say(virtual ? "Found your virtual microphone. Pick an accent and press Start live."
-                : "⚠️ No virtual microphone found. Install BlackHole (Mac) or VB-Cable (Windows), restart, then press Find devices.",
-        !virtual);
-  }
-
-  // ---------- accents ----------
-  function showAccents() {
-    const quick = (window.SPASHT_ACCENTS && window.SPASHT_ACCENTS.quick) || [];
-    $("live-accents").replaceChildren(...quick.map((a) => {
-      const label = document.createElement("label");
-      label.className = "chip";
-      const radio = Object.assign(document.createElement("input"), { type: "radio", name: "live-accent", value: a.id, checked: a.id === "uk" });
-      const text = document.createElement("span");
-      text.textContent = a.name;
-      label.append(radio, text);
-      return label;
-    }));
-  }
-  const accent = () => document.querySelector('input[name="live-accent"]:checked')?.value;
-
-  // ---------- running ----------
-  function say(text, bad = false) {
-    $("live-status").textContent = text;
-    $("live-status").className = "status" + (bad ? " bad" : "");
-  }
-
-  async function start() {
-    if (!API) return say("This page isn't connected to a Spasht server yet.", true);
-    if (!accent()) return say("Pick an accent first.", true);
-    const out = $("live-out").value;
-    if (!out) return say("Press Find devices and choose your virtual microphone first.", true);
-    if (!VIRTUAL.test($("live-out").selectedOptions[0]?.text || "") &&
-        !confirm("The output you picked doesn't look like a virtual microphone, so Meet won't hear it. Start anyway?")) return;
-    try {
-      live.stream = await navigator.mediaDevices.getUserMedia({ audio: {
-        deviceId: $("live-in").value ? { exact: $("live-in").value } : undefined,
-        echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-    } catch (_) {
-      return say("Spasht can't use that microphone. Allow microphone access, or pick another one.", true);
-    }
-    live.ctx = new AudioContext();
-    const tap = "class Tap extends AudioWorkletProcessor{process(i){const c=i[0][0];if(c)this.port.postMessage(c.slice(0));return true}}registerProcessor('spasht-tap',Tap)";
-    await live.ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([tap], { type: "text/javascript" })));
-    const node = new AudioWorkletNode(live.ctx, "spasht-tap");
-    const seg = new Segmenter(live.ctx.sampleRate);
-    let pending = new Float32Array(0);
-    node.port.onmessage = ({ data }) => {
-      if (!live.running) return;
-      const joined = new Float32Array(pending.length + data.length);
-      joined.set(pending); joined.set(data, pending.length);
-      let i = 0;
-      for (; i + seg.frame <= joined.length; i += seg.frame) {
-        const phrase = seg.feed(joined.slice(i, i + seg.frame));
-        if (phrase) enqueue(phrase, live.ctx.sampleRate);
-      }
-      pending = joined.slice(i);
-    };
-    live.ctx.createMediaStreamSource(live.stream).connect(node);
-    live.session = crypto.randomUUID();
-    live.running = true;
-    live.out = out;
-    live.history = [];
-    $("live-log").replaceChildren();
-    setRunning(true);
-    say("Listening… say something. (The first phrase takes longer while the server warms up.)");
-  }
-
-  function stop() {
-    live.running = false;
-    live.queue = [];
-    live.stream?.getTracks().forEach((t) => t.stop());
-    live.ctx?.close();
-    live.stream = live.ctx = null;
-    setRunning(false);
-    say("Stopped.");
-  }
-
-  function setRunning(on) {
-    $("live-start").disabled = on;
-    $("live-stop").disabled = !on;
-    for (const id of ["live-in", "live-out", "live-own", "live-find"]) $(id).disabled = on;
-    document.querySelectorAll('input[name="live-accent"]').forEach((r) => (r.disabled = on));
-  }
-
-  function enqueue(frames, rate) {
-    const pcm = new Float32Array(frames.reduce((n, f) => n + f.length, 0));
-    let o = 0;
-    for (const f of frames) { pcm.set(f, o); o += f.length; }
-    live.queue.push({ pcm, rate, ended: performance.now() });
-    if (!live.busy) work();
-  }
-
-  async function work() {
-    live.busy = true;
-    while (live.running && live.queue.length) {
-      const item = live.queue.shift();
-      say(`Converting a phrase${live.queue.length ? ` (${live.queue.length} more waiting)` : ""}…`);
-      try {
-        const form = new FormData();
-        form.append("audio", await toWav16k(item.pcm, item.rate), "phrase.wav");
-        form.append("accent", accent());
-        form.append("session", live.session);
-        form.append("own_voice", $("live-own").checked ? "1" : "0");
-        const r = await fetch(API + "/api/live", { method: "POST", body: form });
-        const body = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(body.detail || `The server said no (${r.status}).`);
-        if (body.audio && live.running) {
-          live.playing = live.playing.then(() => play(body.audio));
-          await live.playing;
-          const delay = (performance.now() - item.ended) / 1000;
-          live.history = [{ text: body.text, delay }, ...live.history].slice(0, 5);
-          $("live-log").replaceChildren(...live.history.map((h) => {
-            const li = document.createElement("li");
-            li.append(Object.assign(document.createElement("span"), { textContent: h.text }),
-                      Object.assign(document.createElement("span"), { textContent: `${h.delay.toFixed(1)} s behind` }));
-            return li;
-          }));
-          if (live.running) say(`Listening… ${body.voice}.`);
-        } else if (live.running) say("Listening…");
-      } catch (e) {
-        if (live.running) say((e.message === "Failed to fetch" ? "Can't reach the Spasht server." : e.message) +
-                               " Still listening.", true);
-      }
-    }
-    live.busy = false;
-  }
-
-  async function play(src) {
-    const el = new Audio();
-    await el.setSinkId(live.out);
-    el.src = src;
-    await new Promise((resolve) => { el.onended = el.onerror = resolve; el.play().catch(resolve); });
-  }
-
-  // Float32 PCM at the microphone's rate -> 16 kHz mono 16-bit WAV
+  // Float32 PCM at any rate -> 16 kHz mono 16-bit WAV
   async function toWav16k(pcm, rate) {
     const ctx = new OfflineAudioContext(1, Math.ceil(pcm.length / rate * 16000), 16000);
     const buf = ctx.createBuffer(1, pcm.length, rate);
@@ -227,15 +70,233 @@
     return new Blob([out], { type: "audio/wav" });
   }
 
-  // ---------- wire up ----------
-  showAccents();
-  if (!CAN_ROUTE) {
-    $("live-unsupported").hidden = false;
-    for (const id of ["live-in", "live-out", "live-find", "live-start", "live-own"]) $(id).disabled = true;
+  // ---------- one live run: an audio stream in, converted phrases out ----------
+  class Runner {
+    constructor({ mode, statusId, logId, accent, ownVoice = () => false, sink = "", calibrate = true, onEnd = () => {} }) {
+      Object.assign(this, { mode, statusId, logId, accent, ownVoice, sink, calibrate, onEnd,
+        running: false, queue: [], busy: false, playing: Promise.resolve(), history: [], session: crypto.randomUUID() });
+    }
+    say(text, bad = false) {
+      $(this.statusId).textContent = text;
+      $(this.statusId).className = "status" + (bad ? " bad" : "");
+    }
+    async start(stream) {
+      this.stream = stream;
+      this.ctx = new AudioContext();
+      const tap = "class Tap extends AudioWorkletProcessor{process(i){const c=i[0][0];if(c)this.port.postMessage(c.slice(0));return true}}registerProcessor('spasht-tap',Tap)";
+      await this.ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([tap], { type: "text/javascript" })));
+      const node = new AudioWorkletNode(this.ctx, "spasht-tap");
+      const seg = new Segmenter(this.ctx.sampleRate, { calibrate: this.calibrate });
+      let pending = new Float32Array(0);
+      node.port.onmessage = ({ data }) => {
+        if (!this.running) return;
+        const joined = new Float32Array(pending.length + data.length);
+        joined.set(pending); joined.set(data, pending.length);
+        let i = 0;
+        for (; i + seg.frame <= joined.length; i += seg.frame) {
+          const phrase = seg.feed(joined.slice(i, i + seg.frame));
+          if (phrase) this.enqueue(phrase, this.ctx.sampleRate);
+        }
+        pending = joined.slice(i);
+      };
+      this.ctx.createMediaStreamSource(stream).connect(node);
+      stream.getTracks().forEach((t) => t.addEventListener("ended", () => this.running && this.stop("The shared tab or microphone stopped.")));
+      this.running = true;
+      $(this.logId).replaceChildren();
+    }
+    stop(why = "Stopped.") {
+      this.running = false;
+      this.queue = [];
+      this.stream?.getTracks().forEach((t) => t.stop());
+      this.ctx?.close();
+      this.stream = this.ctx = null;
+      this.say(why);
+      this.onEnd();
+    }
+    enqueue(frames, rate) {
+      const pcm = new Float32Array(frames.reduce((n, f) => n + f.length, 0));
+      let o = 0;
+      for (const f of frames) { pcm.set(f, o); o += f.length; }
+      this.queue.push({ pcm, rate, ended: performance.now() });
+      if (this.queue.length > 4) this.queue.shift();  // falling behind: drop the oldest rather than lag further
+      if (!this.busy) this.work();
+    }
+    async work() {
+      this.busy = true;
+      while (this.running && this.queue.length) {
+        const item = this.queue.shift();
+        this.say(`Converting a phrase${this.queue.length ? ` (${this.queue.length} more waiting)` : ""}…`);
+        try {
+          const form = new FormData();
+          form.append("audio", await toWav16k(item.pcm, item.rate), "phrase.wav");
+          form.append("accent", this.accent());
+          form.append("session", this.session);
+          form.append("own_voice", this.ownVoice() ? "1" : "0");
+          form.append("mode", this.mode);
+          const r = await fetch(API + "/api/live", { method: "POST", body: form });
+          const body = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(body.detail || `The server said no (${r.status}).`);
+          if (body.audio && this.running) {
+            let behind = 0;  // from the end of the phrase to when listeners start hearing it
+            this.playing = this.playing.then(() => { behind = (performance.now() - item.ended) / 1000; return this.play(body.audio); });
+            await this.playing;
+            this.log(body.text, behind);
+            if (this.running) this.say(`Listening… ${body.voice}.`);
+          } else if (this.running) this.say("Listening…");
+        } catch (e) {
+          if (this.running) this.say((e.message === "Failed to fetch" ? "Can't reach the Spasht server." : e.message) + " Still listening.", true);
+        }
+      }
+      this.busy = false;
+    }
+    async play(src) {
+      const el = new Audio();
+      if (this.sink && CAN_ROUTE) await el.setSinkId(this.sink);
+      el.src = src;
+      await new Promise((resolve) => { el.onended = el.onerror = resolve; el.play().catch(resolve); });
+    }
+    log(text, delay) {
+      this.history = [{ text, delay }, ...this.history].slice(0, 5);
+      $(this.logId).replaceChildren(...this.history.map((h) => {
+        const li = document.createElement("li");
+        li.append(Object.assign(document.createElement("span"), { textContent: h.text }),
+                  Object.assign(document.createElement("span"), { textContent: `${h.delay.toFixed(1)} s behind` }));
+        return li;
+      }));
+    }
   }
+
+  // ---------- shared bits ----------
+  function accentChips(containerId, name) {
+    const quick = (window.SPASHT_ACCENTS && window.SPASHT_ACCENTS.quick) || [];
+    $(containerId).replaceChildren(...quick.map((a) => {
+      const label = document.createElement("label");
+      label.className = "chip";
+      const radio = Object.assign(document.createElement("input"), { type: "radio", name, value: a.id, checked: a.id === "uk" });
+      label.append(radio, Object.assign(document.createElement("span"), { textContent: a.name }));
+      return label;
+    }));
+    return () => document.querySelector(`input[name="${name}"]:checked`)?.value;
+  }
+
+  function detectOS() {
+    const p = (navigator.userAgentData?.platform || navigator.platform || navigator.userAgent).toLowerCase();
+    return p.includes("mac") ? "mac" : p.includes("win") ? "windows" : p.includes("linux") || p.includes("x11") ? "linux" : "";
+  }
+
+  function showSetupFor(os) {
+    const names = { mac: "macOS", windows: "Windows", linux: "Ubuntu / Linux" };
+    $("os-name").textContent = names[os] || "your computer";
+    document.querySelectorAll("#setup .os").forEach((el) => (el.hidden = !!os && el.dataset.os !== os));
+    $("os-all").hidden = !os;
+  }
+
+  // ---------- A · speak ----------
+  const speakAccent = accentChips("live-accents", "live-accent");
+  let speaker = null;
+
+  async function findDevices() {
+    try {  // device names are only shown once the browser may use the microphone
+      const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+      s.getTracks().forEach((t) => t.stop());
+    } catch (_) {
+      return sayA("Allow microphone access in the browser so Spasht can list your devices.", true);
+    }
+    const all = await navigator.mediaDevices.enumerateDevices();
+    const fill = (select, kind, prefer) => {
+      const list = all.filter((d) => d.kind === kind && d.deviceId !== "communications");
+      const keep = select.value;
+      select.replaceChildren(...list.map((d) => new Option(d.label || "Unnamed device", d.deviceId)));
+      const pick = list.find((d) => d.deviceId === keep) || list.find(prefer);
+      if (pick) select.value = pick.deviceId;
+      return list;
+    };
+    fill($("live-in"), "audioinput", (d) => !VIRTUAL.test(d.label));
+    const outs = fill($("live-out"), "audiooutput", (d) => VIRTUAL.test(d.label) && !/monitor of/i.test(d.label));
+    const found = outs.some((d) => VIRTUAL.test(d.label));
+    sayA(found ? "Found your virtual microphone. Pick an accent and press Start speaking live."
+               : "⚠️ No virtual microphone found yet. Follow the setup steps above, then press Find devices again.", !found);
+  }
+
+  function sayA(text, bad = false) {
+    $("live-status").textContent = text;
+    $("live-status").className = "status" + (bad ? " bad" : "");
+  }
+
+  function lockA(on) {
+    $("live-start").disabled = on;
+    $("live-stop").disabled = !on;
+    for (const id of ["live-in", "live-out", "live-own", "live-find"]) $(id).disabled = on;
+    document.querySelectorAll('input[name="live-accent"]').forEach((r) => (r.disabled = on));
+  }
+
+  async function startSpeaking() {
+    if (!API) return sayA("This page isn't connected to a Spasht server yet.", true);
+    const out = $("live-out").value;
+    if (!out) return sayA("Press Find devices and choose your virtual microphone first.", true);
+    if (!VIRTUAL.test($("live-out").selectedOptions[0]?.text || "") &&
+        !confirm("The output you picked doesn't look like a virtual microphone, so Meet won't hear it. Start anyway?")) return;
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: {
+        deviceId: $("live-in").value ? { exact: $("live-in").value } : undefined,
+        echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    } catch (_) {
+      return sayA("Spasht can't use that microphone. Allow microphone access, or pick another one.", true);
+    }
+    speaker = new Runner({ mode: "speak", statusId: "live-status", logId: "live-log", accent: speakAccent,
+                           ownVoice: () => $("live-own").checked, sink: out, onEnd: () => lockA(false) });
+    await speaker.start(stream);
+    lockA(true);
+    speaker.say("Listening… say something. (The first phrase takes longer while the server warms up.)");
+  }
+
+  // ---------- B · hear ----------
+  const hearAccent = accentChips("hear-accents", "hear-accent");
+  let hearer = null;
+
+  function lockB(on) {
+    $("hear-start").disabled = on;
+    $("hear-stop").disabled = !on;
+    $("hear-mute").disabled = on;
+    document.querySelectorAll('input[name="hear-accent"]').forEach((r) => (r.disabled = on));
+  }
+
+  async function startHearing() {
+    const say = (t, bad) => { $("hear-status").textContent = t; $("hear-status").className = "status" + (bad ? " bad" : ""); };
+    if (!API) return say("This page isn't connected to a Spasht server yet.", true);
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getDisplayMedia({
+        video: true,  // browsers only share tab audio together with the picture; the picture is dropped at once
+        audio: { suppressLocalAudioPlayback: $("hear-mute").checked, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+        preferCurrentTab: false, selfBrowserSurface: "exclude", surfaceSwitching: "include", systemAudio: "exclude" });
+    } catch (_) {
+      return say("Sharing was cancelled. Press Start hearing live and choose your Google Meet tab.", true);
+    }
+    stream.getVideoTracks().forEach((t) => t.stop());
+    if (!stream.getAudioTracks().length) {
+      stream.getTracks().forEach((t) => t.stop());
+      return say("No sound came with that share. Choose the Google Meet tab and turn on \"Also share tab audio\".", true);
+    }
+    hearer = new Runner({ mode: "listen", statusId: "hear-status", logId: "hear-log", accent: hearAccent,
+                          calibrate: false, onEnd: () => lockB(false) });  // tab sound has no room noise to learn
+    await hearer.start(new MediaStream(stream.getAudioTracks()));
+    lockB(true);
+    hearer.say("Listening to the meeting… what others say will play here in your headphones.");
+  }
+
+  // ---------- wire up ----------
+  showSetupFor(detectOS());
+  $("os-all").addEventListener("click", () => showSetupFor(""));
+  if (!CAN_ROUTE) for (const id of ["live-in", "live-out", "live-find", "live-start", "live-own"]) $(id).disabled = true;
+  if (!CAN_SHARE_TAB) for (const id of ["hear-start", "hear-mute"]) $(id).disabled = true;
+  $("live-unsupported").hidden = CAN_ROUTE && CAN_SHARE_TAB;
   $("live-find").addEventListener("click", findDevices);
-  $("live-start").addEventListener("click", start);
-  $("live-stop").addEventListener("click", stop);
-  navigator.mediaDevices?.addEventListener?.("devicechange", () => { if (!live.running && $("live-out").options.length) findDevices(); });
-  window.SpashtLive = { Segmenter, toWav16k, live };  // for testing in the browser console
+  $("live-start").addEventListener("click", startSpeaking);
+  $("live-stop").addEventListener("click", () => speaker?.stop());
+  $("hear-start").addEventListener("click", startHearing);
+  $("hear-stop").addEventListener("click", () => hearer?.stop());
+  navigator.mediaDevices?.addEventListener?.("devicechange", () => { if (!speaker?.running && $("live-out").options.length) findDevices(); });
+  window.SpashtLive = { Segmenter, toWav16k, Runner, detectOS, showSetupFor };  // for testing in the browser console
 })();

@@ -92,3 +92,10 @@ details { margin-top: 16px; } summary { cursor: pointer; font-weight: 600; } det
 .live-log { list-style: none; padding: 0; margin: 8px 0 0; font-size: 14px; color: var(--ink-2); }
 .live-log li { padding: 6px 0; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 12px; }
 .live-log li span:last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mode { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 16px; }
+.mode h3 { margin: 0 0 6px; font-size: 16px; } .mode h3 em { font-style: normal; color: var(--saffron); }
+.steps { margin: 0 0 12px; padding-left: 20px; color: var(--ink-2); font-size: 15px; }
+.live-setup pre { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow-x: auto;
+  font-size: 12px; white-space: pre; margin: 8px 0; }
+.live-setup .os[hidden] { display: none; }
+.linkish { background: none; border: 0; padding: 0; color: var(--peacock); font: inherit; text-decoration: underline; cursor: pointer; }
