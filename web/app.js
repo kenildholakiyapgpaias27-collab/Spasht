@@ -47,8 +47,17 @@ async function waitUntilWarm() {
   }
 }
 
+// The server's list wins (it may have new accents); the built-in one (accents.js) shows until then.
 async function loadAccents() {
-  const data = await (await fetch(API + "/api/accents")).json();
+  try {
+    const r = await fetch(API + "/api/accents");
+    if (r.ok) showAccents(await r.json());
+  } catch (_) { /* keep the built-in list */ }
+}
+
+function showAccents(data) {
+  const ticked = state.shown ? new Set(picked()) : null;  // keep the user's choices when the list is replaced
+  state.shown = true;
   const chip = (a, on) => {
     const label = document.createElement("label");
     label.className = "chip";
@@ -60,9 +69,11 @@ async function loadAccents() {
     label.append(box, text);
     return label;
   };
-  $("quick").replaceChildren(...data.quick.map((a) => chip(a, data.default.includes(a.id))));
-  $("more").replaceChildren(...data.more.map((a) => chip(a, false)));
+  const on = (a, byDefault) => (ticked ? ticked.has(a.id) : byDefault);
+  $("quick").replaceChildren(...data.quick.map((a) => chip(a, on(a, data.default.includes(a.id)))));
+  $("more").replaceChildren(...data.more.map((a) => chip(a, on(a, false))));
   $("more-box").hidden = data.more.length === 0;
+  updateButton();
 }
 
 const picked = () => [...document.querySelectorAll(".chip input:checked")].map((b) => b.value);
@@ -230,5 +241,6 @@ function addResult(ev) {
   $("results").append(box);
 }
 
+if (window.SPASHT_ACCENTS) showAccents(window.SPASHT_ACCENTS);  // show the choices straight away
 if (!API) setServer("This page isn't connected to a Spasht server yet (SPASHT_API_URL is not set).", "bad");
 else connect();

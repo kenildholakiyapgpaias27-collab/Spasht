@@ -105,3 +105,11 @@ def test_unsafe_origins_stop_the_app(origins):
 def test_localhost_origin_allowed_for_development():
     s = server.Settings.from_env({"SPASHT_CORS_ORIGINS": "http://localhost:5173, https://Spasht.vercel.app/"})
     assert s.cors_origins == {"http://localhost:5173", "https://spasht.vercel.app"}
+
+
+def test_page_has_the_current_accent_list(tmp_path):
+    """web/accents.js must match the catalog; if this fails run: python -m spasht.api --write-accents web/accents.js"""
+    from pathlib import Path
+    fresh = tmp_path / "accents.js"
+    api.write_accents_js(str(fresh))
+    assert (Path(__file__).parent.parent / "web" / "accents.js").read_text(encoding="utf-8") == fresh.read_text(encoding="utf-8")

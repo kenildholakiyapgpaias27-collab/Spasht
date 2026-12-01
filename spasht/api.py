@@ -114,3 +114,20 @@ def add_routes(app, is_ready=lambda: True, convert_many=None) -> None:
             from spasht.pipeline import convert_many as run
         return StreamingResponse(stream(path, picked, run), media_type="application/x-ndjson",
                                  headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+def write_accents_js(path: str) -> None:
+    """Write the accent list the Vercel page shows before (or without) reaching the server."""
+    body = json.dumps(_accent_lists(), ensure_ascii=False, indent=1)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("// Accent list built into the page, so it shows even while the server is asleep or unreachable.\n"
+                "// The live list from the server (/api/accents) replaces it when the server answers.\n"
+                "// Regenerate after changing spasht/accents.py:  python -m spasht.api --write-accents web/accents.js\n"
+                f"window.SPASHT_ACCENTS = {body};\n")
+
+
+if __name__ == "__main__":
+    import argparse
+    p = argparse.ArgumentParser(description="Spasht API helpers")
+    p.add_argument("--write-accents", metavar="PATH", required=True, help="write the page's built-in accent list")
+    write_accents_js(p.parse_args().write_accents)
