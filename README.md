@@ -153,7 +153,7 @@ Then open http://localhost:5173.
 Notes:
 - The API answers only the sites listed in `SPASHT_CORS_ORIGINS`. Browsers enforce this; scripts outside a browser can ignore it. The API has a rate limit, but treat it as a public demo.
 - A free Space sleeps when nobody uses it. The page shows "Waking up" and retries for up to 4 minutes.
-- Live mode (Google Meet) needs a microphone on the machine that runs Spasht, so it stays local-only.
+- Live mode (Google Meet) also works on the Vercel page, in **Chrome or Edge**. The page listens to your microphone, sends each phrase to `/api/live`, and plays the reply into your virtual microphone (BlackHole or VB-Cable), which you pick in Meet. Expect a few seconds' delay on a free CPU Space, a bit more in your own voice.
 
 ## Using Wispr Flow for voice-to-text (optional)
 

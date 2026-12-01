@@ -53,6 +53,7 @@ LIMITS = {
     "/upload": (20, 60),
     "/login": (8, 60),         # slows password guessing
     "/api/convert": (20, 60),
+    "/api/live": (90, 60),     # live mode sends one request per phrase
 }
 
 API_PREFIX = "/api/"   # the only paths other websites (SPASHT_CORS_ORIGINS) may call; see api.py

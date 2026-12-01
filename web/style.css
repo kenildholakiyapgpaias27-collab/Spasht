@@ -73,3 +73,22 @@ details { margin-top: 16px; } summary { cursor: pointer; font-weight: 600; } det
 .result.failed { color: var(--warn); font-size: 14px; }
 
 .foot { color: var(--ink-2); font-size: 13px; margin-top: 28px; }
+
+/* live mode */
+.live-help { margin: 0 0 12px; color: var(--ink-2); }
+.live-setup { margin: 0 0 14px; } .live-setup ol { margin: 8px 0 0; padding-left: 20px; color: var(--ink-2); }
+.live-setup a { color: var(--peacock); }
+.live-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 14px; }
+.field select { font: inherit; font-weight: 400; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--paper); color: var(--ink); }
+.small { margin: 10px 0 16px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper);
+  color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.small:disabled { opacity: 0.5; cursor: not-allowed; }
+.chip input[type="radio"] { position: absolute; opacity: 0; }
+.check { display: flex; gap: 8px; align-items: center; margin: 14px 0; cursor: pointer; }
+.live-buttons { display: flex; gap: 12px; align-items: center; }
+.live-buttons .go { flex: 1; } .live-buttons .small { margin: 0; padding: 14px 20px; }
+.live-log { list-style: none; padding: 0; margin: 8px 0 0; font-size: 14px; color: var(--ink-2); }
+.live-log li { padding: 6px 0; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 12px; }
+.live-log li span:last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }

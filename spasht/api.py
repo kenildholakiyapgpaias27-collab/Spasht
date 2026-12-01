@@ -8,6 +8,10 @@
         {"type": "failed", "id": "au", "name": "Australian", "reason": "..."}
         {"type": "done", "ready": 1, "total": 2}
         {"type": "error", "message": "..."}      (instead of the above, if nothing could be made)
+    POST /api/live      multipart form: audio=<one phrase>, accent=uk, session=<random id>, own_voice=1
+        -> {"text": "...", "audio": "data:audio/wav;base64,..." | null, "voice": "Your voice", "seconds": 1.4}
+        Live mode for Google Meet: the page cuts the microphone into phrases and plays each answer into a
+        virtual microphone. The server remembers each session's voice for a few minutes, like spasht/live.py.
 
 Only the origins in SPASHT_CORS_ORIGINS may call it from a browser (see security.py). The conversion is the
 same one the Gradio page runs, so results match.
@@ -16,7 +20,10 @@ import base64
 import json
 import logging
 import os
+import re
 import threading
+import time
+from collections import OrderedDict
 
 from spasht import accents, workspace
 
@@ -25,6 +32,14 @@ log = logging.getLogger("spasht.api")
 MAX_WAITING = 4                       # one converts, a few wait; more are told to try again shortly
 _slots = threading.BoundedSemaphore(MAX_WAITING)
 _one_at_a_time = threading.Lock()     # the models share one GPU
+
+# Live sessions: the stock voice picked from the first phrase, and (own-voice mode) the speaker's prepared voice.
+SESSION_ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
+SESSION_MINUTES = 15
+MAX_SESSIONS = 16
+VOICE_SECONDS = 2.5                   # speech needed before copying someone's voice (same as live.py)
+_sessions: "OrderedDict[str, dict]" = OrderedDict()
+_sessions_lock = threading.Lock()
 
 
 def _accent_lists() -> dict:
@@ -83,8 +98,9 @@ def _remove(path: str) -> None:
         pass  # the workspace sweep deletes it later
 
 
-def add_routes(app, is_ready=lambda: True, convert_many=None) -> None:
-    """Add the /api routes to a FastAPI app. `convert_many` defaults to the real pipeline (tests pass a fake)."""
+def add_routes(app, is_ready=lambda: True, convert_many=None, live_phrase_fn=None) -> None:
+    """Add the /api routes to a FastAPI app. `convert_many` and `live_phrase_fn` default to the real pipeline
+    (tests pass fakes)."""
     from fastapi import File, Form, UploadFile
     from fastapi.responses import JSONResponse, StreamingResponse
 
@@ -95,6 +111,24 @@ def add_routes(app, is_ready=lambda: True, convert_many=None) -> None:
     @app.get("/api/accents")
     def accent_list():
         return _accent_lists()
+
+    @app.post("/api/live")
+    def live(audio: UploadFile = File(...), accent: str = Form(...), session: str = Form(...),
+             own_voice: str = Form("0")):
+        quick = {a.id for a in accents.all_accents() if a.engine == "system"}
+        if accent not in quick:
+            return JSONResponse({"detail": "Live mode works with the quick accents only."}, status_code=400)
+        if not SESSION_ID.match(session):
+            return JSONResponse({"detail": "Bad session id."}, status_code=400)
+        path = workspace.new_path(".upload")
+        with open(path, "wb") as f:
+            while chunk := audio.file.read(1 << 20):
+                f.write(chunk)
+        try:
+            return (live_phrase_fn or live_phrase)(path, accent, session, own_voice in ("1", "true", "on"))
+        except Exception:
+            log.exception("Live phrase failed")
+            return JSONResponse({"detail": "That phrase could not be converted."}, status_code=500)
 
     @app.post("/api/convert")
     def convert(audio: UploadFile = File(...), accents_: str = Form("", alias="accents")):
@@ -114,6 +148,53 @@ def add_routes(app, is_ready=lambda: True, convert_many=None) -> None:
             from spasht.pipeline import convert_many as run
         return StreamingResponse(stream(path, picked, run), media_type="application/x-ndjson",
                                  headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+def _session(sid: str) -> dict:
+    """This live session's memory. Old and surplus sessions are forgotten, voices included."""
+    now = time.monotonic()
+    with _sessions_lock:
+        for key in [k for k, v in _sessions.items() if now - v["seen"] > SESSION_MINUTES * 60]:
+            del _sessions[key]
+        s = _sessions.setdefault(sid, {"gender": None, "voice": None, "heard": 0.0, "seen": now})
+        s["seen"] = now
+        _sessions.move_to_end(sid)
+        while len(_sessions) > MAX_SESSIONS:
+            _sessions.popitem(last=False)
+        return s
+
+
+def live_phrase(path: str, accent_id: str, sid: str, own_voice: bool) -> dict:
+    """Convert one phrase for live mode: voice to text, accent voice, and (own-voice mode) the speaker's voice."""
+    from spasht import asr, audio, config, tts, voice_clone
+    started = time.monotonic()
+    s = _session(sid)
+    stock = out = None
+    try:
+        with _one_at_a_time:
+            if s["gender"] is None or (own_voice and s["voice"] is None):
+                try:
+                    clean = audio.prepare(path)
+                except audio.AudioError:
+                    clean = None
+                if clean:
+                    s["gender"] = s["gender"] or clean.stock_voice
+                    s["heard"] += clean.seconds
+                    if own_voice and s["voice"] is None and s["heard"] >= VOICE_SECONDS:
+                        s["voice"] = voice_clone.prepare_voice(clean.voice_path)
+            text = asr.transcribe(path).strip()
+            if not text:
+                return {"text": "", "audio": None, "voice": None, "seconds": round(time.monotonic() - started, 2)}
+            gender = s["gender"] or "Male"
+            stock = tts.synthesize(text, accent=accent_id, gender=gender)
+            mine = own_voice and s["voice"] is not None
+            out = voice_clone.clone(stock, s["voice"], steps=config.LIVE_VC_STEPS) if mine else stock
+            voice = ("Your voice" if mine else "Learning your voice… (stock voice for now)" if own_voice
+                     else f"Stock {gender.lower()} voice")
+            return {"text": text, "audio": _data_url(out), "voice": voice,
+                    "seconds": round(time.monotonic() - started, 2)}
+    finally:
+        workspace.remove(path, stock, out if out != stock else None)
 
 
 def write_accents_js(path: str) -> None:

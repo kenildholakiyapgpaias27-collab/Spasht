@@ -22,13 +22,18 @@ def fake_convert(path, picked):
             yield aid, aid.upper(), workspace.write_wav(np.zeros(160, dtype=np.float32), 16000), "text"
 
 
+def fake_live(path, accent, sid, own_voice):
+    return {"text": f"{accent} {sid} {own_voice}", "audio": "data:audio/wav;base64,x", "voice": "v", "seconds": 1.0}
+
+
 @pytest.fixture()
 def client():
     with gr.Blocks() as demo:
         gr.Markdown("test")
     settings = server.Settings(cors_origins=frozenset({SITE + "/"}))
     settings.validate()
-    app = server.build(demo, settings, api=lambda a: api.add_routes(a, convert_many=fake_convert))
+    app = server.build(demo, settings, api=lambda a: api.add_routes(a, convert_many=fake_convert,
+                                                                    live_phrase_fn=fake_live))
     with TestClient(app, base_url="http://localhost:7860") as c:
         yield c
 
@@ -113,3 +118,49 @@ def test_page_has_the_current_accent_list(tmp_path):
     fresh = tmp_path / "accents.js"
     api.write_accents_js(str(fresh))
     assert (Path(__file__).parent.parent / "web" / "accents.js").read_text(encoding="utf-8") == fresh.read_text(encoding="utf-8")
+
+
+# ---- live mode (Google Meet) ----
+def live_post(client, accent="uk", session="abcd1234-ef", own="1", origin=SITE):
+    return client.post("/api/live", files={"audio": ("p.wav", b"RIFF")},
+                       data={"accent": accent, "session": session, "own_voice": own}, headers={"origin": origin})
+
+
+def test_live_phrase_round_trip(client):
+    r = live_post(client)
+    assert r.status_code == 200 and r.headers["access-control-allow-origin"] == SITE
+    assert r.json()["text"] == "uk abcd1234-ef True"
+
+
+@pytest.mark.parametrize("kw", [{"accent": "french"}, {"accent": "klingon"}, {"session": "x"}, {"session": "../../etc"}])
+def test_live_rejects_bad_input(client, kw):
+    assert live_post(client, **kw).status_code == 400
+
+
+def test_live_refuses_other_sites(client):
+    assert live_post(client, origin="https://evil.example").status_code == 403
+
+
+def test_live_learns_the_voice_once(monkeypatch):
+    from spasht import asr, audio, tts, voice_clone
+    api._sessions.clear()
+    prepared, cloned = [], []
+    monkeypatch.setattr(audio, "prepare", lambda p: audio.Clean(path=p, voice_path=p, seconds=1.5, stock_voice="Female"))
+    monkeypatch.setattr(asr, "transcribe", lambda p, *a, **k: "Hello there.")
+    monkeypatch.setattr(tts, "synthesize", lambda text, accent, gender, **k:
+                        workspace.write_wav(np.zeros(160, dtype=np.float32), 16000))
+    monkeypatch.setattr(voice_clone, "prepare_voice", lambda p: prepared.append(p) or {"me": 1})
+    monkeypatch.setattr(voice_clone, "clone", lambda stock, v, steps=None: cloned.append(steps) or stock)
+    first = api.live_phrase(workspace.new_path(), "uk", "sess-0001", True)   # 1.5 s heard: not enough yet
+    second = api.live_phrase(workspace.new_path(), "uk", "sess-0001", True)  # 3.0 s: voice copied
+    third = api.live_phrase(workspace.new_path(), "uk", "sess-0001", True)   # reused, not copied again
+    assert first["voice"].startswith("Learning") and second["voice"] == third["voice"] == "Your voice"
+    assert len(prepared) == 1 and cloned == [4, 4]
+    assert api.live_phrase(workspace.new_path(), "us", "sess-0002", False)["voice"] == "Stock female voice"
+
+
+def test_live_silence_returns_nothing(monkeypatch):
+    from spasht import asr, audio
+    monkeypatch.setattr(audio, "prepare", lambda p: (_ for _ in ()).throw(audio.AudioError("quiet")))
+    monkeypatch.setattr(asr, "transcribe", lambda p, *a, **k: "  ")
+    assert api.live_phrase(workspace.new_path(), "uk", "sess-0003", False)["audio"] is None

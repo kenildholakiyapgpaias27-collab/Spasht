@@ -11,6 +11,7 @@
   <script src="config.js"></script>
   <script src="accents.js"></script>
   <script src="app.js" defer></script>
+  <script src="live.js" defer></script>
 </head>
 <body>
   <main class="wrap">
@@ -59,6 +60,37 @@
     <section class="card" id="results-card" hidden>
       <div class="step"><b>3</b><h2>Your voice in each accent</h2></div>
       <div id="results" class="grid"></div>
+    </section>
+
+    <section class="card" id="live-card">
+      <div class="step"><b>4</b><h2>Live in Google Meet</h2></div>
+      <p class="live-help">Talk normally and Spasht re-speaks each phrase in your chosen accent into a
+        <b>virtual microphone</b>. In Google Meet, open <b>Settings → Audio → Microphone</b> and pick that virtual microphone.
+        Your listeners hear each sentence a couple of seconds after you finish it. Keep this tab open while you're in the meeting.</p>
+      <details class="live-setup">
+        <summary>First time? Install a virtual microphone</summary>
+        <ol>
+          <li><b>Mac:</b> install <a href="https://existential.audio/blackhole/" target="_blank" rel="noopener">BlackHole 2ch</a>, then restart your Mac.</li>
+          <li><b>Windows:</b> install <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">VB-Cable</a>, then restart.</li>
+          <li>Come back here and press <b>Find devices</b>.</li>
+        </ol>
+      </details>
+      <p id="live-unsupported" class="status bad" hidden>This browser can't send sound to a virtual microphone.
+        Open this page in <b>Google Chrome</b> or <b>Microsoft Edge</b> for live mode.</p>
+      <div class="live-grid">
+        <label class="field">Your real microphone<select id="live-in"></select></label>
+        <label class="field">Send my voice to<select id="live-out"></select></label>
+      </div>
+      <button id="live-find" class="small" type="button">Find devices</button>
+      <p class="group-label">Accent <span>Quick accents only: the others are too slow for live use</span></p>
+      <div id="live-accents" class="chips"></div>
+      <label class="check"><input id="live-own" type="checkbox"> Speak in my own voice (a few seconds slower)</label>
+      <div class="live-buttons">
+        <button id="live-start" class="go" type="button">Start live</button>
+        <button id="live-stop" class="small" type="button" disabled>Stop</button>
+      </div>
+      <p id="live-status" class="status" role="status" aria-live="polite"></p>
+      <ul id="live-log" class="live-log"></ul>
     </section>
 
     <footer class="foot">Your recording is sent to the Spasht server only to make these clips, and deleted within 30 minutes.
