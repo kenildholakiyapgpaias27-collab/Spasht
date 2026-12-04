@@ -9,7 +9,7 @@ import soundfile as sf
 import torch
 
 from eval.accent_id import read_labels
-from spasht import asr, config, models, pipeline, tts, voice_clone, workspace
+from spasht import asr, config, models, pipeline, timing, tts, voice_clone, workspace
 
 
 # ---- voice conversion ----
@@ -157,21 +157,22 @@ def recording(tmp_path):
 def fakes(monkeypatch):
     log = types.SimpleNamespace(spoken=[], first_clone=threading.Event(), second_spoken=threading.Event(), overlapped=None)
 
-    def speak(text, accent, gender):
+    def speak(plan, seconds, accent, gender):
         log.spoken.append(accent)
         if len(log.spoken) == 2:
             log.second_spoken.set()
-        return workspace.new_path()
+        return workspace.write_wav(np.zeros(2400, dtype=np.float32), 24000), [(0.2, 0.9)]
 
     def clone(source, voice):
         if log.overlapped is None:  # while converting the first accent, the second should already be spoken
             log.overlapped = log.second_spoken.wait(5)
-        return workspace.new_path()
+        return workspace.write_wav(np.zeros(2400, dtype=np.float32), 24000)
 
     monkeypatch.setattr(voice_clone, "prepare_voice", lambda p: {})
     monkeypatch.setattr(voice_clone, "clone", clone)
-    monkeypatch.setattr(pipeline.asr, "transcribe_ex", lambda p: ("Hello there.", "whisper", None))
-    monkeypatch.setattr(tts, "synthesize", speak)
+    monkeypatch.setattr(pipeline.asr, "transcribe_timed", lambda p: pipeline.asr.Heard("Hello there.", "whisper", None,
+                        [timing.Word(" Hello", 0.2, 0.5), timing.Word(" there.", 0.55, 0.9)]))
+    monkeypatch.setattr(tts, "synthesize_timed", speak)
     return log
 
 

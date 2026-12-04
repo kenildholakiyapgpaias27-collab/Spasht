@@ -14,7 +14,7 @@ import pytest
 import soundfile as sf
 
 import run
-from spasht import accents, audio, config, models, pipeline, tts, voice_clone, workspace
+from spasht import accents, audio, config, models, pipeline, timing, tts, voice_clone, workspace
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -158,15 +158,16 @@ def test_temp_files_are_private_and_removed(tmp_path):
 def test_one_failed_accent_does_not_stop_the_rest(tmp_path, monkeypatch):
     analysed = []
     monkeypatch.setattr(voice_clone, "prepare_voice", lambda p: analysed.append(p) or {})
-    monkeypatch.setattr(voice_clone, "clone", lambda src, voice: workspace.new_path())
-    monkeypatch.setattr(pipeline.asr, "transcribe_ex", lambda p: ("Hello there.", "whisper", None))
+    monkeypatch.setattr(voice_clone, "clone", lambda src, voice: workspace.write_wav(np.zeros(2400, dtype=np.float32), 24000))
+    monkeypatch.setattr(pipeline.asr, "transcribe_timed", lambda p: pipeline.asr.Heard("Hello there.", "whisper", None,
+                        [timing.Word(" Hello", 0.2, 0.5), timing.Word(" there.", 0.55, 0.9)]))
 
-    def speak(text, accent, gender):
+    def speak(plan, seconds, accent, gender):
         if accent == "ie":
             raise models.ModelUnavailable("No internet.")
-        return workspace.new_path()
+        return workspace.write_wav(np.zeros(2400, dtype=np.float32), 24000), [(0.2, 0.9)]
 
-    monkeypatch.setattr(tts, "synthesize", speak)
+    monkeypatch.setattr(tts, "synthesize_timed", speak)
     items = list(pipeline.convert_many(tone(tmp_path / "v.wav", 2), ["uk", "ie", "us", "uk"]))
     assert [i[0] for i in items] == [None, "uk", "ie", "us"]  # duplicates are dropped
     assert items[2][2:] == (None, "No internet.") and items[3][2]

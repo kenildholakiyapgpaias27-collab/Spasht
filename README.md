@@ -28,6 +28,11 @@ your recording ─► voice-to-text ─► speak it in the chosen accent ─► 
 2. **Accent**: 6 quick accents from Piper voices, which work the same on every OS, plus 27 accents copied from
    real speakers with Chatterbox text-to-speech (`spasht/tts.py`, `spasht/accents.py`).
 3. **Your voice**: Chatterbox voice conversion swaps the stock voice for yours (`spasht/voice_clone.py`).
+4. **Your timing**: each phrase is said when you said it, at a pace that fits, and your pauses stay, so a
+   30-second recording comes back as 30 seconds (`spasht/timing.py`). On 9 recordings of 24–70 s, every result
+   matched the recording's length exactly. The voice's pace changes by at most 0.6–1.6x, then the audio by
+   0.75–1.35x. If you speak more slowly than that allows, a phrase ends with a short silence instead of being
+   stretched until it's hard to follow. `python -m spasht.cli --pace 175` speaks at a fixed pace instead.
 
 Everything runs on your computer unless you switch voice-to-text to Wispr Flow.
 
@@ -71,18 +76,38 @@ of speech models.
 
 ## Live in Google Meet (phrase mode)
 
-Spasht can re-speak you live into a **virtual microphone** that Google Meet, Zoom or Teams uses as its mic.
-It waits for each short pause, converts that phrase, and plays it, so listeners hear you a little behind:
+Spasht can re-speak you live into a **virtual microphone** that Google Meet, Zoom or Teams uses as its mic. It
+changes how *you* sound to other people, not how they sound to you.
 
-| Mode | Delay after each phrase (Apple M-series Mac) |
-|---|---|
-| Quick accent, stock voice | about 1.5 s |
-| Quick accent, your own voice | about 4–6 s (uses 4 voice-conversion steps; `SPASHT_LIVE_VC_STEPS`) |
+It can't be instant: Spasht has to hear some words before it can say them in another accent. It listens, converts
+and plays at the same time. It converts each phrase at a short pause, or after 4 s of nonstop speech
+(`SPASHT_LIVE_MAX_PHRASE`). If playback falls behind, it speaks up to 25% faster. If conversion falls too far
+behind, it skips the oldest phrases and shows how many.
 
-1. Install a virtual microphone: **BlackHole 2ch** (macOS), **VB-Cable** (Windows), or a PipeWire/PulseAudio null sink (Linux).
-2. In Spasht, open **4 · Live in Google Meet**, pick the virtual microphone, an accent, and press **Start live**
-   (or from a terminal: `python -m spasht.live --list-devices`, then `python -m spasht.live --output "BlackHole 2ch" --accent uk`).
-3. In Google Meet: **Settings → Audio → Microphone → BlackHole 2ch**. Wear headphones.
+Seconds from saying a word to listeners hearing it, in the British accent, measured on Windows with an RTX 3050 Ti
+(4 GB). These come from four recordings of two Indian speakers, played in real time through Spasht without Google
+Meet, a microphone or a virtual cable, which add their own delay:
+
+| Voice | Middle word | Worst word | Before this version, worst | Words lost |
+|---|---|---|---|---|
+| Stock voice | 3.7–4.7 s | 5.1 s | 15.4 s | 2.5% |
+| Your own voice | 3.9–5.1 s | 5.6 s | 16.3 s | 3.9% |
+
+"Words lost" counts words that didn't come through correctly; it was 0.7% (stock) and 1.4% (own voice) before this
+version. Expect more delay without an NVIDIA GPU, or on a laptop running on battery. The new version hasn't been
+timed on a Mac. Measure your own computer with `python -m eval.live_eval me.wav --own-voice`.
+
+1. Install a virtual microphone: **VB-Cable** (Windows), **BlackHole 2ch** (macOS), or a PipeWire/PulseAudio null
+   sink (Linux). On Windows, restart the computer afterwards.
+2. In Spasht, open **4 · Live in Google Meet** and press **Refresh**. Pick the virtual microphone under **Send my
+   voice to** (with VB-Cable: **CABLE Input**) and an accent.
+3. In Google Meet, open **Settings → Audio → Microphone** and pick the other end of it (with VB-Cable: **CABLE
+   Output**; with BlackHole, the same device). Keep **Speakers** set to your headphones, not the cable.
+4. Press **Sound check** and watch Meet's microphone level move. Then press **Start live**, and wear headphones.
+
+Spasht never listens to a virtual cable, even if Windows makes it the default microphone, because it would hear its
+own voice in a loop. You can also run it from a terminal: `python -m spasht.live --list-devices`, then
+`python -m spasht.live --output "CABLE Input" --accent uk`.
 
 Live mode uses the microphone of the computer running Spasht, so it only appears when Spasht runs locally.
 Real-speaker accents are too slow for live use.

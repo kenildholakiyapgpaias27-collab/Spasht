@@ -148,7 +148,7 @@ def test_live_refuses_other_sites(client):
 
 
 def test_live_learns_the_voice_once(monkeypatch):
-    from spasht import asr, audio, tts, voice_clone
+    from spasht import asr, audio, config, tts, voice_clone
     api._sessions.clear()
     prepared, cloned = [], []
     monkeypatch.setattr(audio, "prepare", lambda p: audio.Clean(path=p, voice_path=p, seconds=1.5, stock_voice="Female"))
@@ -161,7 +161,7 @@ def test_live_learns_the_voice_once(monkeypatch):
     second = api.live_phrase(workspace.new_path(), "uk", "sess-0001", True)  # 3.0 s: voice copied
     third = api.live_phrase(workspace.new_path(), "uk", "sess-0001", True)   # reused, not copied again
     assert first["voice"].startswith("Learning") and second["voice"] == third["voice"] == "Your voice"
-    assert len(prepared) == 1 and cloned == [4, 4]
+    assert len(prepared) == 1 and cloned == [config.LIVE_VC_STEPS] * 2
     assert api.live_phrase(workspace.new_path(), "us", "sess-0002", False)["voice"] == "Stock female voice"
 
 

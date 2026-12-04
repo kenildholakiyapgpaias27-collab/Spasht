@@ -28,8 +28,15 @@ VC_STEPS = int(os.getenv("SPASHT_VC_STEPS", "0"))
 # Voice match was 0.887, 0.885 and 0.876. Compare settings yourself with eval/conversion_eval.py.
 # The voice fingerprint always uses up to 10 s, whatever this is.
 VC_EXAMPLE_SECONDS = float(os.getenv("SPASHT_VC_EXAMPLE_SECONDS", "3"))
-# Live mode (Google Meet): 4 steps keep the voice match at ~77% vs ~79% and run about 3x faster on a Mac.
-LIVE_VC_STEPS = int(os.getenv("SPASHT_LIVE_VC_STEPS", "4"))
+# Live mode (Google Meet). Steps: 2 suits the fast decoder; with the standard one, 4 kept the voice match at
+# ~77% vs ~79% for 10 and ran about 3x faster on a Mac.
+LIVE_VC_STEPS = int(os.getenv("SPASHT_LIVE_VC_STEPS", "2" if VC_DECODER == "fast" else "4"))
+# Whisper in live mode: model and beam size. Speed matters more here than in normal conversions.
+LIVE_WHISPER_MODEL = os.getenv("SPASHT_LIVE_WHISPER_MODEL", WHISPER_MODEL).strip()
+# Longest stretch of nonstop speech converted at once, in seconds. With 4 recordings in the user's own voice,
+# 4 s had a shorter worst delay than 6 s (5.8 s against 6.6 s) and lost no more words (2.9% against 3.9%).
+LIVE_MAX_PHRASE = float(os.getenv("SPASHT_LIVE_MAX_PHRASE", "4"))
+LIVE_WHISPER_BEAM = int(os.getenv("SPASHT_LIVE_WHISPER_BEAM", "5"))
 # Quick accents: piper (same voices on Windows, macOS and Linux) | say (built-in voices, macOS only)
 QUICK_ENGINE = os.getenv("SPASHT_QUICK_ENGINE", "piper").strip().lower()
 # Temporary recordings and results are deleted after this many minutes.

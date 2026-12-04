@@ -176,7 +176,7 @@ def live_phrase(path: str, accent_id: str, sid: str, own_voice: bool, listen: bo
     started = time.monotonic()
     s = {"gender": None, "voice": None, "heard": 0.0} if listen else _session(sid)
     own_voice = own_voice and not listen
-    stock = out = None
+    stock = out = clean = None
     try:
         with _one_at_a_time:
             if s["gender"] is None or (own_voice and s["voice"] is None):
@@ -189,7 +189,7 @@ def live_phrase(path: str, accent_id: str, sid: str, own_voice: bool, listen: bo
                     s["heard"] += clean.seconds
                     if own_voice and s["voice"] is None and s["heard"] >= VOICE_SECONDS:
                         s["voice"] = voice_clone.prepare_voice(clean.voice_path)
-            text = asr.transcribe(path).strip()
+            text = asr.transcribe(path, live=True).strip()
             if not text:
                 return {"text": "", "audio": None, "voice": None, "seconds": round(time.monotonic() - started, 2)}
             gender = s["gender"] or "Male"
@@ -201,7 +201,8 @@ def live_phrase(path: str, accent_id: str, sid: str, own_voice: bool, listen: bo
             return {"text": text, "audio": _data_url(out), "voice": voice,
                     "seconds": round(time.monotonic() - started, 2)}
     finally:
-        workspace.remove(path, stock, out if out != stock else None)
+        workspace.remove(path, stock, out if out != stock else None,
+                         *((clean.path, clean.voice_path) if clean else ()))
 
 
 def write_accents_js(path: str) -> None:

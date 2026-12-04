@@ -11,8 +11,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from enum import Enum
 
-from spasht import (accents, asr, audio, config, glossary as gloss, meaning_lock, models, tts, verify, voice_clone,
-                    workspace)
+from spasht import (accents, asr, audio, config, glossary as gloss, meaning_lock, models, timing, tts, verify,
+                    voice_clone, workspace)
 
 log = logging.getLogger("spasht.pipeline")
 
@@ -27,7 +27,7 @@ class VoiceSource(str, Enum):
 class Options:
     accent: str = "us"            # an id from spasht.accents (e.g. "us", "uk", "ref:nigerian", "custom")
     base_voice: str = "Male"      # "Male" | "Female" — stock voice the accent is rendered in
-    pace_wpm: int = 175
+    pace_wpm: "int | None" = None  # None: keep the speaker's own timing and pauses
     voice: VoiceSource = VoiceSource.CLIP
     glossary: str = ""            # comma-separated names/terms to protect
     verify: bool = True           # run the Meaning Lock check on the output
@@ -94,25 +94,38 @@ def convert(audio_path: str, opts: Options = Options()) -> Result:
         timings[name] = now - t
         t = now
 
-    raw = asr.transcribe(audio_path, opts.glossary, model=opts.whisper_model)
+    heard = asr.transcribe_timed(audio_path, opts.glossary, model=opts.whisper_model)
+    raw = heard.text
     text = gloss.correct(raw, opts.glossary)
     lap("whisper")
     if not text:
         raise PipelineError("No speech detected in that clip.")
 
     entities = meaning_lock.highlight(text, opts.glossary)
+    spans, seconds = None, None
     try:
-        out = tts.synthesize(text, accent=accent.id, gender=opts.base_voice, rate_wpm=opts.pace_wpm,
-                             custom_clip=opts.custom_accent_clip)
-    except (RuntimeError, ValueError) as e:
+        if opts.pace_wpm:  # a fixed pace was asked for: the result's length follows the text, not the speaker
+            out = tts.synthesize(text, accent=accent.id, gender=opts.base_voice, rate_wpm=opts.pace_wpm,
+                                 custom_clip=opts.custom_accent_clip)
+        else:
+            samples, sr = audio.decode(audio_path), audio.SR
+            seconds = len(samples) / sr
+            plan = [timing.Phrase(gloss.correct(p.text, opts.glossary), p.start, p.end)
+                    for p in _plan(heard, samples, sr)]
+            out, spans = tts.synthesize_timed(plan, seconds, accent=accent.id, gender=opts.base_voice,
+                                              custom_clip=opts.custom_accent_clip)
+    except (RuntimeError, ValueError, audio.AudioError) as e:
         raise PipelineError(str(e))
     lap("accent")
 
     match = None
     if opts.voice != VoiceSource.STOCK:
         ref = str(config.PROFILE_PATH) if opts.voice == VoiceSource.PROFILE else audio_path
-        out = voice_clone.clone(out, ref)
+        stock, out = out, voice_clone.clone(out, ref)
+        workspace.remove(stock)
         lap("clone")
+    if spans is not None:
+        out = _finish(out, spans, seconds)
         match = voice_clone.voice_match(out, audio_path)
 
     checks = verify.check(text, out, opts.glossary, model=opts.whisper_model) if opts.verify else []
@@ -120,6 +133,23 @@ def convert(audio_path: str, opts: Options = Options()) -> Result:
         lap("lock_check")
 
     return Result(raw, text, entities, out, match, checks, timings, accent.name)
+
+
+def _plan(heard: "asr.Heard", samples, sr: int) -> "list[timing.Phrase]":
+    """The phrases to say and when, from Whisper's word times (or, without them, the speech's start and end)."""
+    plan = timing.fit_to_speech(timing.phrases(heard.words), samples, sr) if heard.words else []
+    if not plan and heard.text:
+        plan = timing.spread(heard.text, *timing.speech_bounds(samples, sr))
+    return plan
+
+
+def _finish(path: str, spans: list, seconds: float) -> str:
+    """Make a converted clip exactly as long as the recording, silent where the speaker was silent."""
+    import soundfile as sf
+    samples, sr = sf.read(path, dtype="float32", always_2d=False)
+    out = workspace.write_wav(timing.finish(samples, sr, spans, seconds), sr)
+    workspace.remove(path)
+    return out
 
 
 def convert_many(audio_path: str, accent_ids: list[str], clone_voice: bool = True):
@@ -131,6 +161,7 @@ def convert_many(audio_path: str, accent_ids: list[str], clone_voice: bool = Tru
     The simple app's path: no glossary, no verification pass, so results arrive as fast as possible.
     The speaker is analysed once, while the words are being transcribed. Quick accents are spoken on the CPU
     while the GPU converts the one before, so neither waits for the other.
+    Every result is as long as the recording: each phrase is said when the speaker said it (see timing.py).
     """
     if not audio_path:
         raise PipelineError("Record your voice first.")
@@ -150,21 +181,25 @@ def convert_many(audio_path: str, accent_ids: list[str], clone_voice: bool = Tru
     early: dict = {}  # accent id -> stock speech being made ahead of time
     try:
         voice = pool.submit(voice_clone.prepare_voice, clean.voice_path) if clone_voice else None
-        text, engine, note = asr.transcribe_ex(clean.path)
+        heard = asr.transcribe_timed(clean.path)
+        text = heard.text
         if not text:
             raise PipelineError("No speech detected. Try recording again, a little closer to the microphone.")
-        yield None, engine, None, note  # first item: which speech-to-text engine heard the recording
+        yield None, heard.engine, None, heard.note  # first item: which speech-to-text engine heard the recording
+        plan = _plan(heard, audio.decode(clean.path), audio.SR)
+
+        def say(accent):
+            return tts.synthesize_timed(plan, clean.seconds, accent=accent.id, gender=clean.stock_voice)
+
         for accent in chosen:  # real-speaker accents also need the GPU, so making them early would only get in the way
             if accent.engine == "system":
-                early[accent.id] = speakers.submit(tts.synthesize, text, accent=accent.id, gender=clean.stock_voice)
+                early[accent.id] = speakers.submit(say, accent)
         for accent in chosen:
             stock = None
             try:
-                if accent.id in early:
-                    stock = early.pop(accent.id).result()
-                else:
-                    stock = tts.synthesize(text, accent=accent.id, gender=clean.stock_voice)
+                stock, spans = early.pop(accent.id).result() if accent.id in early else say(accent)
                 out = voice_clone.clone(stock, voice.result()) if voice else stock
+                out = _finish(out, spans, clean.seconds)  # also deletes the unfinished clip
             except (RuntimeError, ValueError, OSError) as e:
                 log.exception("Accent %s failed", accent.id)
                 reason = str(e) if isinstance(e, models.ModelUnavailable) else "This accent could not be made."
@@ -179,5 +214,5 @@ def convert_many(audio_path: str, accent_ids: list[str], clone_voice: bool = Tru
         speakers.shutdown(wait=True, cancel_futures=True)
         for f in early.values():  # the user left before these were used
             if not f.cancelled() and f.exception() is None:
-                workspace.remove(f.result())
+                workspace.remove(f.result()[0])
         workspace.remove(clean.path, clean.voice_path)

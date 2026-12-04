@@ -16,7 +16,8 @@ def main() -> None:
     p.add_argument("--accent-clip", help="for --accent custom: a 10-20 s clip of the accent")
     p.add_argument("--list-accents", action="store_true")
     p.add_argument("--base-voice", choices=["Male", "Female"], default="Male")
-    p.add_argument("--pace", type=int, default=175)
+    p.add_argument("--pace", type=int, default=None,
+                   help="words per minute; by default the result keeps your own timing and pauses")
     p.add_argument("--voice", choices=[v.value for v in VoiceSource], default="clip")
     p.add_argument("--glossary", default="")
     p.add_argument("--no-verify", action="store_true")

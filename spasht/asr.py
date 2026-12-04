@@ -7,6 +7,7 @@
 import logging
 import sys
 import threading
+from dataclasses import dataclass, field
 from functools import lru_cache
 
 from spasht import config, models, textnorm
@@ -78,16 +79,18 @@ def load(name: str | None = None) -> None:
     _model(name)
 
 
-def transcribe(audio_path: str, glossary: str = "", model: str | None = None, engine: str | None = None) -> str:
+def transcribe(audio_path: str, glossary: str = "", model: str | None = None, engine: str | None = None,
+               live: bool = False) -> str:
     """Audio file -> English text. `glossary`: comma-separated names/terms to get right.
 
     engine=None uses config.ASR_ENGINE; pass engine="whisper" to force local Whisper (e.g. internal checks).
+    live=True is for short phrases in live mode: faster, and returns "" if nobody is speaking.
     """
-    return transcribe_ex(audio_path, glossary, model, engine)[0]
+    return transcribe_ex(audio_path, glossary, model, engine, live)[0]
 
 
 def transcribe_ex(audio_path: str, glossary: str = "", model: str | None = None,
-                  engine: str | None = None) -> tuple[str, str, str | None]:
+                  engine: str | None = None, live: bool = False) -> tuple[str, str, str | None]:
     """Like transcribe(), but returns (text, engine_used, note). note explains a fallback, else None."""
     engine = (engine or config.ASR_ENGINE).lower()
     if engine == "wispr":
@@ -97,11 +100,15 @@ def transcribe_ex(audio_path: str, glossary: str = "", model: str | None = None,
         except Exception as e:  # never fail a conversion because the cloud call failed
             note = f"Wispr Flow unavailable ({e}). Used local Whisper instead."
             log.warning(note)
-            return _whisper(audio_path, glossary, model), "whisper", note
-    return _whisper(audio_path, glossary, model), "whisper", None
+            return (_whisper_live if live else _whisper)(audio_path, glossary, model), "whisper", note
+    return (_whisper_live if live else _whisper)(audio_path, glossary, model), "whisper", None
 
 
 def _whisper(audio_path: str, glossary: str = "", model: str | None = None) -> str:
+    return textnorm.tidy(" ".join(s.text.strip() for s in _segments(audio_path, glossary, model)))
+
+
+def _segments(audio_path: str, glossary: str = "", model: str | None = None, word_times: bool = False) -> list:
     terms = ", ".join(t.strip() for t in glossary.split(",") if t.strip())
     segments, _info = _model(model).transcribe(
         audio_path,
@@ -111,5 +118,52 @@ def _whisper(audio_path: str, glossary: str = "", model: str | None = None) -> s
         condition_on_previous_text=False,  # avoids hallucinated repeats on short clips
         initial_prompt=f"Glossary: {terms}." if terms else None,
         hotwords=terms or None,
+        word_timestamps=word_times,
     )
-    return textnorm.tidy(" ".join(s.text.strip() for s in segments))
+    return list(segments)
+
+
+@dataclass
+class Heard:
+    text: str
+    engine: str                        # "whisper" | "wispr"
+    note: "str | None"                 # why a fallback happened, if it did
+    words: list = field(default_factory=list)  # timing.Word for each word; empty if the engine gives no times
+
+
+def transcribe_timed(audio_path: str, glossary: str = "", model: str | None = None) -> Heard:
+    """Like transcribe_ex(), and also when each word was said, so the result can keep the speaker's timing."""
+    from spasht import timing
+    if config.ASR_ENGINE == "wispr":  # Wispr Flow gives text only; timing.spread() shares the time out instead
+        text, engine, note = transcribe_ex(audio_path, glossary, model)
+        if engine == "wispr":
+            return Heard(text, engine, note)
+        note_on_fallback = note
+    else:
+        note_on_fallback = None
+    segments = _segments(audio_path, glossary, model, word_times=True)
+    words = [timing.Word(w.word, w.start, w.end) for s in segments for w in (s.words or [])]
+    text = textnorm.tidy(" ".join(s.text.strip() for s in segments))
+    return Heard(text, "whisper", note_on_fallback, words)
+
+
+def _whisper_live(audio_path: str, glossary: str = "", model: str | None = None) -> str:
+    """Whisper for one short phrase. It's tuned for speed, so it first checks that someone is speaking: given
+    only noise, Whisper can make up words, and a meeting would hear them."""
+    from faster_whisper.audio import decode_audio
+    from faster_whisper.vad import VadOptions, get_speech_timestamps
+    samples = decode_audio(audio_path, sampling_rate=16000)
+    if not get_speech_timestamps(samples, VadOptions(min_speech_duration_ms=150)):
+        return ""
+    segments, _info = _model(model or config.LIVE_WHISPER_MODEL).transcribe(
+        samples,
+        language="en",
+        beam_size=config.LIVE_WHISPER_BEAM,
+        vad_filter=False,            # already checked above
+        without_timestamps=True,
+        temperature=0.0,             # no slow retries
+        condition_on_previous_text=False,
+        hotwords=glossary or None,
+    )
+    kept = [s.text.strip() for s in segments if not (s.no_speech_prob > 0.6 and s.avg_logprob < -0.8)]
+    return textnorm.tidy(" ".join(kept))

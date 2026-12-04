@@ -38,6 +38,48 @@ def synthesize(text: str, accent: str = "us", gender: str = "Male", rate_wpm: in
     return _reference(text, clip)
 
 
+def synthesize_timed(plan: "list", seconds: float, accent: str = "us", gender: str = "Male",
+                     custom_clip: str | None = None) -> "tuple[str, list]":
+    """Say each timing.Phrase when the speaker said it, at a pace that fits, on a timeline `seconds` long.
+    Returns (path of the WAV, spans of the spoken phrases) for timing.finish() after voice conversion."""
+    import numpy as np
+
+    from spasht import timing
+    if not plan:
+        raise ValueError("There is no text to speak.")
+    a = accents.get(accent)
+    if a.engine == "system":
+        if use_macos_voices():
+            voice = accents.system_voice(a, gender)
+
+            def speak(text, pace):
+                path = _say(text, voice, int(BASE_WPM * pace))
+                try:
+                    return _read(path)
+                finally:
+                    workspace.remove(path)
+        else:
+            voice = accents.piper_voice(a, gender)
+            speak = lambda text, pace: _piper_samples(text, voice, BASE_WPM * pace)  # noqa: E731
+        samples, sr, spans = timing.render(plan, seconds, speak)
+    else:
+        clip = custom_clip if a.id == accents.CUSTOM else a.clip
+        if not clip:
+            raise ValueError("Upload a custom accent clip first.")
+        name, model = _tts()
+        with voice_clone.infer_lock:  # these voices have no speed setting, so only the audio is stretched
+            _use_clip(name, model, clip)
+            samples, sr, spans = timing.render(plan, seconds, lambda text, pace: _reference_samples(text, name, model),
+                                               can_pace=False)
+    return workspace.write_wav(np.asarray(samples), sr), spans
+
+
+def _read(path: str):
+    import soundfile as sf
+    samples, sr = sf.read(path, dtype="float32", always_2d=False)
+    return (samples.mean(axis=1) if samples.ndim > 1 else samples), sr
+
+
 def use_macos_voices() -> bool:
     return config.QUICK_ENGINE == "say" and sys.platform == "darwin"
 
@@ -89,6 +131,10 @@ def load_quick_engine(accent_ids: "list[str] | None" = None) -> None:
 
 
 def _piper(text: str, voice: "accents.PiperVoiceId", rate_wpm: int) -> str:
+    return workspace.write_wav(*_piper_samples(text, voice, rate_wpm))
+
+
+def _piper_samples(text: str, voice: "accents.PiperVoiceId", rate_wpm: float):
     import numpy as np
     from piper import SynthesisConfig
     with _lock:
@@ -103,7 +149,7 @@ def _piper(text: str, voice: "accents.PiperVoiceId", rate_wpm: int) -> str:
     sr = engine.config.sample_rate
     gap = np.zeros(int(0.15 * sr), dtype=np.float32)
     parts = [p for c in chunks for p in (c, gap)][:-1]
-    return workspace.write_wav(np.concatenate(parts), sr)
+    return np.concatenate(parts), sr
 
 
 # ---------- macOS voices (optional) ----------
@@ -241,6 +287,21 @@ def _use_clip(name: str, model, clip: str) -> None:
             _prepared.popitem(last=False)
     _prepared.move_to_end(key)
     model.conds = _prepared[key]
+
+
+def _reference_samples(text: str, name: str, model):
+    """One phrase in the accent the engine is set to. The caller holds infer_lock and has called _use_clip."""
+    import torch
+    gap = torch.zeros(1, int(0.18 * model.sr))
+    pieces = []
+    for s in _sentences(text):
+        if name == "turbo":
+            wav = model.generate(s, temperature=0.7)
+        else:
+            wav = model.generate(s, exaggeration=0.5, cfg_weight=0.5, temperature=0.7)
+        pieces += [wav.cpu(), gap]
+        voice_clone.release_gpu_cache()
+    return torch.cat(pieces[:-1], dim=1).squeeze(0).numpy(), model.sr
 
 
 def _reference(text: str, clip: str, engine: str | None = None) -> str:
